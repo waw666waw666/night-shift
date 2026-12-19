@@ -185,3 +185,19 @@ test("a gate verdict from before the last fix does not qualify the final state",
   rows.splice(rows.length - 1, 0, row(360, "quality-gate", { status: "OK" }));
   assert.equal(verifyEvidence(rows).ok, true);
 });
+
+test("a backdated gate row appended after the last fix does not qualify", () => {
+  const rows = [row(0, "shift-start")];
+  for (let m = 15; m <= 345; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(350, "item-start", { key: "A" }), row(355, "item-done", { key: "A" }));
+  // Gate verdict timestamped hours before the fix, only its row position
+  // is after it: row order alone used to count this as a fresh gate.
+  rows.push(row(10, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.gate, "OK");
+  assert.equal(v.checks.gatePassing, false);
+  assert.equal(v.ok, false);
+  // A gate stamped at/after the last item activity qualifies again.
+  rows.splice(rows.length - 1, 0, row(360, "quality-gate", { status: "OK" }));
+  assert.equal(verifyEvidence(rows).ok, true);
+});
