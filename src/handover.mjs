@@ -56,10 +56,34 @@ const esc = s => String(s ?? "")
   .replace(/[\r\n\u0085\u2028\u2029]+/g, " ");
 
 export function handoverReport(rows) {
-  const state = replay(rows);
+  // Judge only the current shift's segment, same window evidence uses:
+  // replaying the whole file let a second, empty shift inherit the
+  // previous night's fixes (and its 30h window), so the morning page
+  // reported SAFE TO MERGE for a night that fixed nothing. A recovery
+  // start (no shift-end before it) keeps the original segment; a start
+  // after a shift-end begins a new one. Rows after the segment's
+  // shift-end belong to no shift and settle nothing here either.
+  let segmentStartIdx = -1, segmentEndIdx = -1, segmentClosed = false;
+  rows.forEach((r, i) => {
+    if (!r || typeof r !== "object" || Array.isArray(r)) return;
+    if (!Number.isFinite(Date.parse(r.ts))) return;
+    if (r.kind === "shift-start") {
+      if (segmentStartIdx < 0 || segmentClosed) {
+        segmentStartIdx = i; segmentEndIdx = -1;
+      }
+      segmentClosed = false;
+    } else if (r.kind === "shift-end" && segmentStartIdx >= 0 && !segmentClosed) {
+      segmentEndIdx = i;
+      segmentClosed = true;
+    }
+  });
+  const segmentRows = segmentStartIdx >= 0
+    ? rows.slice(segmentStartIdx, segmentEndIdx >= 0 ? segmentEndIdx + 1 : undefined)
+    : [];
+  const state = replay(segmentRows);
   const ev = verifyEvidence(rows);
   const doneDetail = new Map(), humanReason = new Map();
-  for (const r of rows) {
+  for (const r of segmentRows) {
     // Same stray non-event rows replay/verifyChain tolerate (null, a
     // number, a bare string): the morning page must render, not crash.
     if (!r || typeof r !== "object" || Array.isArray(r)) continue;
