@@ -62,3 +62,15 @@ test("parseCheckCommand handles JSON argv, space-split, and rejects junk", () =>
   assert.throws(() => parseCheckCommand("[]"), /non-empty/);
   assert.throws(() => parseCheckCommand("[1]"), /non-empty/);
 });
+
+test("verified fixer reverts when item carries file instead of component", async () => {
+  const dir = ws();
+  writeFileSync(join(dir, "a.js"), "orig\n");
+  const fixer = async () => { writeFileSync(join(dir, "a.js"), "broken\n"); return "patched a.js"; };
+  const verified = createVerifiedFixer({
+    workspace: dir, fixer,
+    command: [process.execPath, "-e", "process.exit(1)"],
+  });
+  await assert.rejects(() => verified({ key: "K4", file: "a.js" }), /patch reverted/);
+  assert.equal(readFileSync(join(dir, "a.js"), "utf8"), "orig\n");
+});
