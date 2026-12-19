@@ -75,6 +75,14 @@ export function createSonarClient({
       if (batch.length === 0) break;
       all.push(...batch);
     }
+    // Never hand back a silently truncated list: hitting the page cap
+    // (or an empty page) while the server total is still uncovered
+    // would let triage/gate decisions run on a partial issue set and
+    // report a clean night that never saw the rest. Throw so the
+    // supervisor records a poll failure and retries instead.
+    if (all.length < total) {
+      throw new Error(`Sonar issue list incomplete: fetched ${all.length} of ${total} (page cap ${maxPages} x ${pageSize}); refusing to plan on a partial list`);
+    }
     return all;
   }
 
