@@ -154,3 +154,20 @@ test("a failing quality gate does not qualify, however clean the run", () => {
   assert.equal(v.ok, false);
   assert.match(evidenceReport(v), /Quality gate passing: ERROR \[FAIL\]/);
 });
+
+test("a run seconds short of 6h does not qualify on rounding", () => {
+  // 359.7 minutes displays as 6.00h after rounding; the span check must
+  // judge the raw duration, not the rounded display value.
+  const rows = [row(0, "shift-start")];
+  for (let m = 15; m <= 345; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(359.7, "quality-gate", { status: "OK" }), row(359.7, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.spanHours, 6);
+  assert.equal(v.checks.span, false);
+  assert.equal(v.ok, false);
+  // Exactly six hours still qualifies.
+  const exact = [row(0, "shift-start")];
+  for (let m = 15; m <= 345; m += 15) exact.push(row(m, "heartbeat"));
+  exact.push(row(360, "quality-gate", { status: "OK" }), row(360, "shift-end"));
+  assert.equal(verifyEvidence(exact).ok, true);
+});
