@@ -86,7 +86,10 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
     coverage: stamps.length > 1 && maxGapMinutesSeen <= maxGapMinutes,
     ended: state.ended,
     settled: state.pending.length === 0,
-    gateRecorded: state.gate !== "UNKNOWN",
+    // The qualify bar is a PASSING gate, not a recorded one: a gate row
+    // with status ERROR previously satisfied this check, so a 6h run
+    // whose quality gate failed still reported QUALIFIES.
+    gatePassing: state.gate === "OK",
   };
   return {
     ok: Object.values(checks).every(Boolean),
@@ -110,7 +113,7 @@ export function evidenceReport(v) {
     `- Heartbeat coverage: max gap ${v.maxGapMinutes}min [${mark(v.checks.coverage)}]`,
     `- Shift ended cleanly: [${mark(v.checks.ended)}]`,
     `- All started items settled: [${mark(v.checks.settled)}]${v.pending.length ? ` pending=${v.pending.join(",")}` : ""}`,
-    `- Quality gate recorded: ${v.gate} [${mark(v.checks.gateRecorded)}]`,
+    `- Quality gate passing: ${v.gate} [${mark(v.checks.gatePassing)}]`,
     `- Log hash chain: ${v.chain.legacy ? "legacy unhashed log" : v.chain.ok ? `intact (${v.chain.hashed} rows, tip ${v.chain.tip.slice(0, 12)}…)` : `BROKEN at seq ${v.chain.brokenAt}: ${v.chain.reason}`} [${mark(v.checks.chainIntact)}]`,
     `- Pull-the-plug recovery shown: ${v.recovered ? `yes (${v.starts} starts)` : "no"}`,
     `- Items done: ${v.done}; waiting for human: ${v.human}`,
