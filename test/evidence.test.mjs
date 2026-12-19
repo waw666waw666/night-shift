@@ -31,7 +31,7 @@ test("unsettled item and missing gate fail", () => {
   rows.push(row(362, "shift-end"));
   const v = verifyEvidence(rows);
   assert.equal(v.checks.settled, false);
-  assert.equal(v.checks.gateRecorded, false);
+  assert.equal(v.checks.gatePassing, false);
   assert.deepEqual(v.pending, ["B"]);
 });
 
@@ -114,7 +114,7 @@ test("gate and settlement appended after shift-end do not qualify the shift", ()
   assert.equal(v.checks.coverage, true);
   assert.equal(v.checks.settled, false);
   assert.deepEqual(v.pending, ["A"]);
-  assert.equal(v.checks.gateRecorded, false);
+  assert.equal(v.checks.gatePassing, false);
   assert.equal(v.ok, false);
 });
 
@@ -144,4 +144,13 @@ test("backdated heartbeats inside the segment do not fill a silent gap", () => {
   const stepped = fullRun();
   stepped.splice(10, 0, row(118, "heartbeat"));
   assert.equal(verifyEvidence(stepped).ok, true);
+});
+
+test("a failing quality gate does not qualify, however clean the run", () => {
+  const rows = fullRun().map(r => r.kind === "quality-gate" ? { ...r, status: "ERROR" } : r);
+  const v = verifyEvidence(rows);
+  assert.equal(v.gate, "ERROR");
+  assert.equal(v.checks.gatePassing, false);
+  assert.equal(v.ok, false);
+  assert.match(evidenceReport(v), /Quality gate passing: ERROR \[FAIL\]/);
 });
