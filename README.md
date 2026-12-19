@@ -361,3 +361,8 @@ official route re-verified 2026-12-20 against Sonar's getting-started guide).
 Organization/projectKey stay commented placeholders until the account exists;
 the token is env/CLI only, never committed. Account creation itself is still
 pending (GitLab signup blocked by Arkose; Bitbucket/Azure route next).
+Progress 2026-12-20 01:14 watchdog: evidence verifier now requires a
+PASSING quality gate — a gate row with status ERROR previously satisfied
+the gateRecorded check, so a clean 6h run whose gate failed reported
+QUALIFIES. Check renamed gatePassing (status === "OK"), report line
+updated. 1 new test, suite 147/147.
