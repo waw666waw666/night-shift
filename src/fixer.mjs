@@ -118,8 +118,11 @@ export function createPatchFixer({ workspace, propose }) {
   return async (item) => {
     const proposal = await propose(item);
     if (!proposal) throw new Error("model returned no proposal");
-    const r = applyPatch({ workspace, ...proposal });
-    const summary = proposal.summary && !containsSecretLike(proposal.summary) ? proposal.summary : undefined;
+    // Pick only the patch fields: spreading the untrusted proposal let it
+    // carry its own `workspace` (writing outside the fence entirely) or a
+    // huge `maxPatchBytes` (defeating the size cap) past applyPatch.
+    const r = applyPatch({ workspace, file: proposal.file, find: proposal.find, replace: proposal.replace });
+    const summary = typeof proposal.summary === "string" && proposal.summary && !containsSecretLike(proposal.summary) ? proposal.summary : undefined;
     return `patched ${r.file} (${r.bytesBefore}B -> ${r.bytesAfter}B)${summary ? `: ${summary}` : ""}`;
   };
 }
