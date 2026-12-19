@@ -73,8 +73,12 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
   for (let i = 1; i < stamps.length; i++) {
     maxGapMinutesSeen = Math.max(maxGapMinutesSeen, (stamps[i] - stamps[i - 1]) / 60000);
   }
-  const spanHours = windowStartMs !== null && windowEndMs !== null && windowEndMs >= windowStartMs
-    ? Math.round(((windowEndMs - windowStartMs) / 3600000) * 100) / 100 : 0;
+  // Judge the span on the raw duration, not the rounded display value:
+  // 359.7 minutes rounds to 6.00h, so checking the rounded number let a
+  // run 18 seconds short of six hours report QUALIFIES.
+  const spanMs = windowStartMs !== null && windowEndMs !== null && windowEndMs >= windowStartMs
+    ? windowEndMs - windowStartMs : 0;
+  const spanHours = Math.round((spanMs / 3600000) * 100) / 100;
   const chain = verifyChain(rows);
   const checks = {
     chainIntact: chain.ok,
@@ -82,7 +86,7 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
     // row and a shift-end alone previously qualified as a >=6h unattended
     // run (starts=0) — evidence of a run that never began.
     started: state.starts >= 1,
-    span: spanHours >= minHours,
+    span: spanMs >= minHours * 3600000,
     coverage: stamps.length > 1 && maxGapMinutesSeen <= maxGapMinutes,
     ended: state.ended,
     settled: state.pending.length === 0,
