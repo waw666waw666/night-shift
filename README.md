@@ -354,3 +354,10 @@ backfilled inside the segment (appended before shift-end, timestamps
 hours behind the rows above them) previously filled a silent gap
 because stamps were sorted (reproduced QUALIFIES before fixing).
 A small NTP step backwards still qualifies. 1 new test, suite 146/146.
+Progress 2026-12-20 00:44: sonar-project.properties added for the manual
+SonarQube Cloud route (Bitbucket/Azure DevOps/GitLab OAuth signup, Create >
+Manually, token from My Account > Security, local sonar-scanner analysis;
+official route re-verified 2026-12-20 against Sonar's getting-started guide).
+Organization/projectKey stay commented placeholders until the account exists;
+the token is env/CLI only, never committed. Account creation itself is still
+pending (GitLab signup blocked by Arkose; Bitbucket/Azure route next).
