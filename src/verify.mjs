@@ -37,7 +37,11 @@ export function createVerifiedFixer({ workspace, fixer, command, timeoutMs, runC
   return async (item) => {
     let snapshot = null;
     try {
-      const { target } = checkPatchPath(workspace, item.component);
+      // Snapshot the same file the proposer patches: it accepts
+      // item.component ?? item.file, so an item carrying only `file`
+      // previously got no snapshot and a failed check left the broken
+      // patch in place while reporting "patch reverted".
+      const { target } = checkPatchPath(workspace, item.component ?? item.file);
       if (existsSync(target)) snapshot = { target, bytes: readFileSync(target) };
     } catch { /* unresolvable component: fixer will throw its own reason */ }
     const detail = await fixer(item);
