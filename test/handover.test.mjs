@@ -295,3 +295,25 @@ test("second empty shift inherits nothing from the previous night", () => {
   assert.match(md, /DO NOT MERGE \(nothing fixed overnight\)/);
   assert.doesNotMatch(md, /SAFE TO MERGE/);
 });
+
+test("gate OK before the last fix is stale and blocks merge", () => {
+  const rows = [
+    row(T(0), "shift-start"),
+    row(T(1), "quality-gate", { status: "OK" }),
+    row(T(2), "item-start", { key: "A" }),
+    row(T(3), "item-done", { key: "A", detail: "late fix never gated" }),
+    row(T(6), "shift-end"),
+  ];
+  const md = handoverReport(rows);
+  assert.match(md, /DO NOT MERGE \(gate OK but stale/);
+  assert.doesNotMatch(md, /SAFE TO MERGE/);
+  // Same night with the gate re-run after the fix merges cleanly.
+  const regated = [
+    row(T(0), "shift-start"),
+    row(T(2), "item-start", { key: "A" }),
+    row(T(3), "item-done", { key: "A", detail: "late fix, then gated" }),
+    row(T(4), "quality-gate", { status: "OK" }),
+    row(T(6), "shift-end"),
+  ];
+  assert.match(handoverReport(regated), /SAFE TO MERGE/);
+});
