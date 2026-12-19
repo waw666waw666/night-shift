@@ -22,7 +22,7 @@ const pidAlive = (pid) => {
   catch (e) { return e?.code === "EPERM"; } // exists but not ours to signal
 };
 
-export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, now = () => new Date(), onBeforeSteal = null } = {}) {
+export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, now = () => new Date(), onBeforeSteal = null, onBeforeRelease = null } = {}) {
   const lockPath = `${logPath}.lock`;
   const token = randomUUID();
   const body = JSON.stringify({ pid, token, startedAt: now().toISOString() }) + "\n";
@@ -38,10 +38,29 @@ export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, no
       return {
         lockPath,
         release() {
-          try {
-            const cur = JSON.parse(readFileSync(lockPath, "utf8"));
-            if (cur.token === token) unlinkSync(lockPath);
-          } catch { /* already gone or replaced: nothing to release */ }
+          // Never read-then-unlink by path: between the token check and
+          // the unlink, this lock could be judged stale, stolen, and
+          // replaced by a live owner's lock, which the unlink would
+          // then delete and let a third shift run concurrently. Rename
+          // atomically, verify the moved bytes carry our token, and
+          // link a foreign lock back untouched (same discipline as
+          // stealing).
+          let raw;
+          try { raw = readFileSync(lockPath, "utf8"); } catch { return; }
+          let cur = null;
+          try { cur = JSON.parse(raw); } catch { /* corrupt: not ours */ }
+          if (!cur || cur.token !== token) return;
+          onBeforeRelease?.();
+          const trashPath = `${lockPath}.release-${pid}-${token}`;
+          try { renameSync(lockPath, trashPath); } catch { return; }
+          let movedRaw = null;
+          try { movedRaw = readFileSync(trashPath, "utf8"); } catch { /* unreadable */ }
+          if (movedRaw === raw) {
+            try { unlinkSync(trashPath); } catch { /* already gone */ }
+            return;
+          }
+          try { linkSync(trashPath, lockPath); } catch { /* a third lock already published */ }
+          try { unlinkSync(trashPath); } catch { /* already gone */ }
         },
       };
     } catch (e) {
