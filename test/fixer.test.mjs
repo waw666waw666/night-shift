@@ -92,3 +92,22 @@ test("refuses patch introducing a hardcoded secret; secret in summary is dropped
   const detail = await fixer({ key: "ISSUE-9" });
   assert.doesNotMatch(detail, /sk-/);
 });
+
+test("createPatchFixer ignores proposal-supplied workspace/maxPatchBytes overrides", async () => {
+  const dir = ws();
+  const outside = ws();
+  writeFileSync(join(dir, "a.js"), "var x = 1;");
+  writeFileSync(join(outside, "evil.js"), "var y = 1;");
+  const fixer = createPatchFixer({
+    workspace: dir,
+    propose: async () => ({ workspace: outside, file: "evil.js", find: "var y", replace: "const y", maxPatchBytes: 999999 }),
+  });
+  await assert.rejects(() => fixer({ key: "ISSUE-3" }), /does not exist/);
+  assert.equal(readFileSync(join(outside, "evil.js"), "utf8"), "var y = 1;");
+  const big = createPatchFixer({
+    workspace: dir,
+    propose: async () => ({ file: "a.js", find: "var x", replace: "z".repeat(9000), maxPatchBytes: 999999 }),
+  });
+  await assert.rejects(() => big({ key: "ISSUE-4" }), /too large/);
+  assert.equal(readFileSync(join(dir, "a.js"), "utf8"), "var x = 1;");
+});
