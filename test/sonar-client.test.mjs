@@ -80,3 +80,12 @@ test("non-positive timeoutMs rejected up front", () => {
   assert.throws(() => createSonarClient({ projectKey: "p", token: "t", timeoutMs: 0 }), /timeoutMs/);
   assert.throws(() => createSonarClient({ projectKey: "p", token: "t", timeoutMs: NaN }), /timeoutMs/);
 });
+
+test("fetchIssues refuses a silently truncated list at the page cap", async () => {
+  const fetchImpl = async (url) => {
+    const p = new URL(url).searchParams.get("p");
+    return ok({ total: 5, issues: [issue("K" + p)] });
+  };
+  const c = createSonarClient({ projectKey: "p", token: "t", fetchImpl, pageSize: 1, maxPages: 2, sleep: noSleep });
+  await assert.rejects(() => c.fetchIssues(), /incomplete: fetched 2 of 5/);
+});
