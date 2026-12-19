@@ -123,8 +123,28 @@ export function handoverReport(rows) {
   // crew is still writing to) and something must have been fixed
   // (an empty night has nothing to merge — same bar as triage's
   // mergeDecision, which refuses when there is no auto-fix work).
+  // The passing gate must judge the shift's final state, same bar as
+  // evidence: a gate OK from early in the night previously blessed a
+  // branch whose last fix landed hours later and was never gated.
+  // Row order and timestamps both count (a backdated gate row appended
+  // after the fix judged a state without it), and the gate stamp must
+  // fall inside the segment window.
+  let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = NaN, lastItemMs = NaN;
+  segmentRows.forEach((r, i) => {
+    if (r?.kind === "quality-gate") { lastGateIdx = i; lastGateMs = Date.parse(r.ts); }
+    else if (r?.kind === "item-start" || r?.kind === "item-done" || r?.kind === "item-human") {
+      lastItemIdx = i; lastItemMs = Date.parse(r.ts);
+    }
+  });
+  const windowStartMs = segmentRows.length ? Date.parse(segmentRows[0].ts) : NaN;
+  const windowEndMs = segmentEndIdx >= 0 ? Date.parse(rows[segmentEndIdx].ts) : null;
+  const gateFresh = lastGateIdx > lastItemIdx &&
+    Number.isFinite(lastGateMs) && lastGateMs >= windowStartMs &&
+    (windowEndMs === null || lastGateMs <= windowEndMs) &&
+    (lastItemIdx < 0 || (Number.isFinite(lastItemMs) && lastGateMs >= lastItemMs));
   const blockers = [];
   if (state.gate !== "OK") blockers.push(`gate ${esc(state.gate)}`);
+  else if (!gateFresh) blockers.push("gate OK but stale (item activity after gate)");
   if (state.pending.length) blockers.push(`${state.pending.length} pending`);
   if (!state.ended) blockers.push("shift not ended");
   if (!state.done.length) blockers.push("nothing fixed overnight");
