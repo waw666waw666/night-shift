@@ -51,6 +51,15 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
     ? rows.slice(segmentStartIdx, segmentEndIdx >= 0 ? segmentEndIdx + 1 : undefined)
     : [];
   const state = replay(segmentRows);
+  // The passing gate must judge the shift's final state: a gate OK from
+  // early in the night previously qualified a run whose last fix landed
+  // hours later and was never gated. Heartbeats after the gate are fine;
+  // any item activity after the last gate row makes that verdict stale.
+  let lastGateIdx = -1, lastItemIdx = -1;
+  segmentRows.forEach((r, i) => {
+    if (r?.kind === "quality-gate") lastGateIdx = i;
+    else if (r?.kind === "item-start" || r?.kind === "item-done" || r?.kind === "item-human") lastItemIdx = i;
+  });
   const inWindow = ms => windowStartMs !== null && ms >= windowStartMs &&
     (windowEndMs === null || ms <= windowEndMs);
   // Coverage stamps come from the segment rows only, not every row whose
@@ -93,7 +102,7 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
     // The qualify bar is a PASSING gate, not a recorded one: a gate row
     // with status ERROR previously satisfied this check, so a 6h run
     // whose quality gate failed still reported QUALIFIES.
-    gatePassing: state.gate === "OK",
+    gatePassing: state.gate === "OK" && lastGateIdx > lastItemIdx,
   };
   return {
     ok: Object.values(checks).every(Boolean),
