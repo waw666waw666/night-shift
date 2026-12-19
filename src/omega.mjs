@@ -1,0 +1,75 @@
+// Omega governed verification layer (Future AGI Omega SDK).
+// Every applied patch is re-checked inside an Omega harness sandbox:
+// the patched file is seeded into a fresh governed workspace and a
+// ground-truth command runs there (node --check for JS, existence +
+// non-empty for other files). The receipt id is appended to the fix
+// detail so the morning handover carries execution-backed evidence,
+// not the model's say-so. A non-passing receipt rolls the patch back
+// and routes the item to the human list, same contract as verify.mjs.
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { checkPatchPath } from "./fixer.mjs";
+
+const JS_EXT = /\.(mjs|cjs|js)$/i;
+
+export function omegaCheckSpec(relPosix, content) {
+  const files = { [relPosix]: content };
+  if (JS_EXT.test(relPosix)) {
+    return { command: process.execPath, args: ["--check", relPosix], files, label: `night-shift:${relPosix}` };
+  }
+  return {
+    command: process.execPath,
+    args: ["-e", "const fs=require('fs');const s=fs.statSync(process.argv[1]);if(!s.isFile()||s.size===0)process.exit(1)", relPosix],
+    files,
+    label: `night-shift:${relPosix}`,
+  };
+}
+
+// harnessFactory: async () => harness with runGovernedCommand + stop.
+// Default lazily imports the real SDK so triage-only runs never load it.
+export function createOmegaGovernedFixer({ workspace, fixer, rootDir = ".omega/night-shift", harnessFactory }) {
+  if (!fixer) throw new Error("createOmegaGovernedFixer requires a fixer");
+  let harnessPromise = null;
+  const getHarness = () => {
+    if (!harnessPromise) {
+      harnessPromise = harnessFactory
+        ? harnessFactory()
+        : import("@future-agi/omega-sdk").then(({ defineHarness }) =>
+            defineHarness({ name: "night-shift", rootDir, sandbox: "local" }).start());
+    }
+    return harnessPromise;
+  };
+  const governed = async (item) => {
+    let snapshot = null;
+    let relPosix = null;
+    try {
+      const checked = checkPatchPath(workspace, item.component);
+      relPosix = checked.relPosix;
+      if (existsSync(checked.target)) snapshot = { target: checked.target, bytes: readFileSync(checked.target) };
+    } catch { /* fixer will throw its own reason */ }
+    const detail = await fixer(item);
+    if (!snapshot || !relPosix) return detail;
+    const patched = readFileSync(snapshot.target, "utf8");
+    let result;
+    try {
+      const harness = await getHarness();
+      result = await harness.runGovernedCommand(omegaCheckSpec(relPosix, patched));
+    } catch (e) {
+      writeFileSync(snapshot.target, snapshot.bytes);
+      throw new Error(`patch reverted, omega governed check unavailable: ${e.message}`);
+    }
+    const status = result?.receipt?.status;
+    if (status !== "passed") {
+      writeFileSync(snapshot.target, snapshot.bytes);
+      throw new Error(`patch reverted, omega governed check ${status ?? "unknown"} for ${relPosix} (receipt ${result?.receipt?.id ?? "none"})`);
+    }
+    return `${detail}; omega receipt ${result.receipt.id} passed`;
+  };
+  governed.stop = async () => {
+    if (harnessPromise) {
+      const harness = await harnessPromise.catch(() => null);
+      harnessPromise = null;
+      if (harness?.stop) await harness.stop();
+    }
+  };
+  return governed;
+}
