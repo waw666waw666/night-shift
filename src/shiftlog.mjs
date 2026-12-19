@@ -121,20 +121,24 @@ export function replay(rows) {
       gate = "UNKNOWN";
     }
     else if (r.kind === "item-start" && validKey(r.key)) {
-      started.add(r.key);
+      // Trim to the identity triage/settled use: a padded " A " start
+      // settled by an unpadded "A" done (or vice versa, e.g. a legacy
+      // hand-written row) is one item, not a pending ghost + a fix.
+      const key = r.key.trim();
+      started.add(key);
       // A restart reopens the item: a fix being reworked (or a human-routed
       // item retried) is pending again until it settles anew. Without this,
       // replay kept it in done/human, so handover/evidence reported nothing
       // pending and could bless a branch still being written to.
-      done.delete(r.key); human.delete(r.key);
+      done.delete(key); human.delete(key);
     }
     // Last settlement wins: an item first done then routed to a human
     // (rolled back) must not still count as fixed, and one first routed
     // to a human then fixed on retry must not still wait for a human.
     // Without this, handover lists it on both sides and can report
     // SAFE TO MERGE on a fix that no longer stands.
-    else if (r.kind === "item-done" && validKey(r.key)) { done.add(r.key); human.delete(r.key); }
-    else if (r.kind === "item-human" && validKey(r.key)) { human.add(r.key); done.delete(r.key); }
+    else if (r.kind === "item-done" && validKey(r.key)) { const key = r.key.trim(); done.add(key); human.delete(key); }
+    else if (r.kind === "item-human" && validKey(r.key)) { const key = r.key.trim(); human.add(key); done.delete(key); }
     // A gate row without a usable status (missing, blank, or non-string —
     // a writer bug or hand-edited legacy row) records no verdict: taking
     // it verbatim left gate=undefined, which evidence counted as

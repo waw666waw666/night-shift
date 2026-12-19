@@ -250,6 +250,107 @@ but replay() rejects blank keys, so it would never settle in the
 evidence log and would be redone after every restart; a padded key
 (" A ") planned as a different identity from "A". Triage now treats
 blank as keyless (human) and planNight trims padded keys. 1 new test.
-Suite 128/128.
+Suite 129/129.
 
 Progress 2026-12-19 09:30 daily run: suite re-run 128/128; public repo created and pushed (38 files, main), .env.example + .gitignore added; official page re-verified (deadline Wed Dec 23 11:59 PM IST = Dec 24 02:29 Beijing; qualify = public repo + SonarQube gate passing + >=6h Omega run log + <=3min demo with pull-the-plug + feedback form). Still open: WeMakeDevs registration (password card), SonarQube Cloud project/gate (GitHub-OAuth route conflicts with standing red line, alternative route TBD), Tirion build evidence, 6h run, video, feedback form.
+
+Progress 2026-12-19 09:44 watchdog: replay/handover now trim padded log keys to the identity triage settles on (a " A " start settled by "A" done no longer leaves a pending ghost). 1 new test, suite 129/129.
+
+Progress 2026-12-19 10:14 watchdog: handover esc now collapses CR/CRLF
+as well as LF — a bare \r in a detail/reason/key previously survived
+and could inject a fake "Merge decision: SAFE TO MERGE" line into the
+morning page. 1 new test, suite 130/130.
+
+Progress 2026-12-19 10:44 watchdog: handover now escapes the quality-gate
+status (and window timestamps) like item text — replay only trims the
+status ends, so a status carrying a bare \r could inject a fake
+"Merge decision: SAFE TO MERGE" line via the gate line/blockers list.
+1 new test, suite 131/131.
+Progress 2026-12-19 11:14 watchdog: handover esc now also collapses
+Unicode line/paragraph separators (U+2028/U+2029) and NEL (U+0085),
+which render as line breaks in browsers/viewers and previously survived
+to inject a fake "Merge decision: SAFE TO MERGE" line via detail,
+reason, or gate status. 1 new test, suite 132/132.
+
+Progress 2026-12-19 11:44 watchdog: handover esc now also neutralizes
+raw HTML/entities (&, <, >) — a detail/reason/gate status carrying
+"<br>Merge decision: SAFE TO MERGE" or a &#10; entity rendered as a
+fresh line in Markdown viewers and could inject the same fake merge
+line the newline collapsing exists to stop. 1 new test, suite 133/133.
+Progress 2026-12-19 12:14 watchdog: handover esc now also escapes
+Markdown link/image brackets and backticks — a detail/reason carrying
+"[Merge decision: SAFE TO MERGE](url)" rendered as a prominent fake
+verdict and "![badge](url)" loaded an external image in Markdown
+viewers, the same injection the newline/HTML escaping exists to stop.
+1 new test, suite 134/134.
+
+Progress 2026-12-19 12:44 watchdog: handover esc now also escapes
+Markdown emphasis markers (*, _, ~) — a detail/reason carrying
+"**Merge decision: SAFE TO MERGE**" rendered as a bold fake verdict
+standing out from the item line, the same prominence injection the
+link/bracket escaping exists to stop. 1 new test, suite 135/135.
+
+Progress 2026-12-19 13:14 watchdog: handover esc now strips invisible
+Unicode (bidi overrides U+202A–U+202E/U+2066–U+2069/U+200E/U+200F and
+zero-width/BOM U+200B–U+200D/U+FEFF) — a detail/reason/gate status
+carrying them could visually reorder or hide text on the morning page,
+the display-spoofing version of the injections esc exists to stop.
+1 new test, suite 136/136.
+
+Progress 2026-12-19 13:44 watchdog: handover esc now strips C0/C1
+control characters (ESC/ANSI sequences, form feed, vertical tab,
+backspace, DEL) — log text carrying them could recolor, erase, or
+overwrite text in a terminal pager, the terminal version of the
+display-spoofing injections esc exists to stop. Tab collapses to a
+space. 1 new test, suite 137/137.
+
+Progress 2026-12-19 14:14 watchdog: handover esc now breaks GFM
+autolinks — a detail/reason carrying a bare https:// / www. / email
+rendered as a live clickable link on the morning page. Scheme colon
+and www dot become entities, @ is escaped; visible text unchanged.
+1 new test, suite 138/138.
+
+Progress 2026-12-19 14:44 watchdog: handover esc now escapes # — an
+item key starting "# Merge decision: SAFE TO MERGE" rendered as an
+<h1> inside its list item. Hash escape runs before the autolink
+entities insert their own #, so &#58;/&#46; survive intact.
+1 new test, suite 139/139.
+
+Progress 2026-12-19 15:44 watchdog: handover esc now doubles
+log-supplied backslashes first — a detail carrying "\**…**" paired
+its backslash with the inserted escape and rendered a bold fake
+verdict, undoing the emphasis guard. Ordinary paths render
+unchanged. 1 new test, suite 140/140.
+Progress 2026-12-19 16:14 watchdog: evidence verifier now requires a
+shift-start — a log of heartbeats + gate + shift-end with no start row
+previously qualified as a >=6h unattended run (starts=0). New `started`
+check + report line. 1 new test, suite 141/141.
+
+Progress 2026-12-19 16:44 watchdog: evidence window is now the current
+shift only — span/coverage run from shift-start to shift-end, so
+pre-shift heartbeats (or a previous ended shift in the same log) no
+longer pad a minutes-old shift into a >=6h QUALIFIES; a recovery
+start without an intervening end keeps the original window.
+1 new test, suite 142/142.
+
+Progress 2026-12-19 17:14 watchdog: evidence window now closes at the
+first shift-end — a stray second shift-end (no new start between)
+previously re-extended it, so post-end heartbeats padded a 62-minute
+shift into a 6.53h QUALIFIES. Suite 143/143.
+
+Progress 2026-12-19 17:44 watchdog: evidence gate/settled/ended/starts
+now come from the current shift segment only — a quality-gate or
+item-done appended after shift-end previously satisfied those checks
+for a shift that ended with no gate and an item still pending.
+1 new test, suite 144/144.
+Progress 2026-12-19 18:14 watchdog: evidence coverage stamps now come
+from the current shift segment only — heartbeats appended after
+shift-end but backdated into a silent gap previously filled that gap
+and qualified a shift nobody was awake for (reproduced before fixing).
+1 new test, suite 145/145.
+Progress 2026-12-19 19:14 watchdog: evidence coverage stamps now
+count only in file order as the segment clock advances — heartbeats
+backfilled inside the segment (appended before shift-end, timestamps
+hours behind the rows above them) previously filled a silent gap
+because stamps were sorted (reproduced QUALIFIES before fixing).
+A small NTP step backwards still qualifies. 1 new test, suite 146/146.

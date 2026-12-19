@@ -61,3 +61,87 @@ test("non-object rows fail evidence checks instead of crashing the verifier", ()
   assert.equal(v.ok, false);
   assert.match(evidenceReport(v), /BROKEN/);
 });
+
+test("log with no shift-start never qualifies, however long it spans", () => {
+  const rows = [];
+  for (let m = 0; m <= 360; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(361, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.starts, 0);
+  assert.equal(v.checks.started, false);
+  assert.equal(v.ok, false);
+  assert.match(evidenceReport(v), /Shift started: 0 starts \[FAIL\]/);
+});
+
+test("pre-shift heartbeats and a previous ended shift do not pad the window", () => {
+  const late = [];
+  for (let m = 0; m <= 360; m += 15) late.push(row(m, "heartbeat"));
+  late.push(row(359, "shift-start"), row(361, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  const v1 = verifyEvidence(late);
+  assert.equal(v1.checks.span, false);
+  assert.equal(v1.ok, false);
+  // Two back-to-back 3h shifts are not one 6h unattended run.
+  const two = [];
+  for (const base of [0, 200]) {
+    two.push(row(base, "shift-start"));
+    for (let m = base + 15; m <= base + 180; m += 15) two.push(row(m, "heartbeat"));
+    two.push(row(base + 181, "quality-gate", { status: "OK" }), row(base + 182, "shift-end"));
+  }
+  const v2 = verifyEvidence(two);
+  assert.equal(v2.checks.span, false);
+  assert.equal(v2.ok, false);
+});
+
+test("post-end heartbeats and a second shift-end do not extend the window", () => {
+  const rows = [row(0, "shift-start")];
+  for (let m = 15; m <= 60; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(61, "quality-gate", { status: "OK" }), row(62, "shift-end"));
+  for (let m = 75; m <= 390; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(392, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.spanHours, 1.03);
+  assert.equal(v.checks.span, false);
+  assert.equal(v.ok, false);
+});
+
+test("gate and settlement appended after shift-end do not qualify the shift", () => {
+  const rows = [row(0, "shift-start"), row(1, "item-start", { key: "A" })];
+  for (let m = 15; m <= 360; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(362, "shift-end"), row(363, "item-done", { key: "A" }),
+    row(364, "quality-gate", { status: "OK" }));
+  const v = verifyEvidence(rows);
+  assert.equal(v.checks.span, true);
+  assert.equal(v.checks.coverage, true);
+  assert.equal(v.checks.settled, false);
+  assert.deepEqual(v.pending, ["A"]);
+  assert.equal(v.checks.gateRecorded, false);
+  assert.equal(v.ok, false);
+});
+
+test("backdated heartbeats appended after shift-end do not fill a silent gap", () => {
+  const rows = [row(0, "shift-start"), row(1, "item-start", { key: "A" }), row(2, "item-done", { key: "A" })];
+  for (let m = 15; m <= 360; m += 15) if (m < 60 || m > 180) rows.push(row(m, "heartbeat"));
+  rows.push(row(361, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  for (let m = 60; m <= 180; m += 15) rows.push(row(m, "heartbeat"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.checks.span, true);
+  assert.equal(v.checks.coverage, false);
+  assert.equal(v.ok, false);
+});
+
+test("backdated heartbeats inside the segment do not fill a silent gap", () => {
+  const rows = [row(0, "shift-start"), row(1, "item-start", { key: "A" }), row(2, "item-done", { key: "A" })];
+  for (let m = 15; m <= 360; m += 15) if (m < 60 || m > 180) rows.push(row(m, "heartbeat"));
+  // Backfill appended before shift-end, timestamps hours behind the rows
+  // above them: sorting stamps used to let this fill the 60-180 gap.
+  for (let m = 60; m <= 180; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(361, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.checks.span, true);
+  assert.equal(v.checks.coverage, false);
+  assert.equal(v.ok, false);
+  // A small clock step backwards mid-shift still qualifies.
+  const stepped = fullRun();
+  stepped.splice(10, 0, row(118, "heartbeat"));
+  assert.equal(verifyEvidence(stepped).ok, true);
+});

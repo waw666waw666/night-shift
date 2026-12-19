@@ -162,3 +162,16 @@ test("gate row without a usable status records no verdict", () => {
     { ts: "2026-12-20T00:02:00Z", kind: "quality-gate" }]);
   assert.equal(cleared.gate, "UNKNOWN");
 });
+
+test("padded log keys trim to one identity in replay", () => {
+  const s = replay([
+    { ts: "2026-12-20T00:00:00Z", kind: "shift-start" },
+    { ts: "2026-12-20T00:01:00Z", kind: "item-start", key: " A " },
+    { ts: "2026-12-20T00:02:00Z", kind: "item-done", key: "A" },
+    { ts: "2026-12-20T00:03:00Z", kind: "item-start", key: "B" },
+    { ts: "2026-12-20T00:04:00Z", kind: "item-human", key: " B " },
+    { ts: "2026-12-20T00:05:00Z", kind: "shift-end" }]);
+  assert.deepEqual(s.done, ["A"]);
+  assert.deepEqual(s.human, ["B"]);
+  assert.deepEqual(s.pending, []); // no padded ghost left pending
+});

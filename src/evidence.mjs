@@ -15,16 +15,74 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
       throw new TypeError(`verifyEvidence: ${name} must be a finite positive number, got ${v}`);
     }
   }
-  const state = replay(rows);
-  const stamps = rows.map(r => Date.parse(r?.ts)).filter(Number.isFinite).sort((a, b) => a - b);
+  // Judge only the current shift's window: heartbeats logged before the
+  // shift-start (or a previous, already-ended shift in the same file)
+  // previously padded the span/coverage, so a shift that began minutes
+  // before its end could qualify on 6h of pre-shift heartbeats. A
+  // recovery start (no shift-end before it) keeps the original window;
+  // a start after a shift-end begins a new window.
+  let windowStartMs = null, windowEndMs = null, segmentClosed = false;
+  let segmentStartIdx = -1, segmentEndIdx = -1;
+  rows.forEach((r, i) => {
+    if (!r || typeof r !== "object") return;
+    const ms = Date.parse(r.ts);
+    if (!Number.isFinite(ms)) return;
+    if (r.kind === "shift-start") {
+      if (windowStartMs === null || segmentClosed) {
+        windowStartMs = ms; windowEndMs = null;
+        segmentStartIdx = i; segmentEndIdx = -1;
+      }
+      segmentClosed = false;
+    } else if (r.kind === "shift-end" && windowStartMs !== null && !segmentClosed) {
+      // Only the first end closes the window: a stray second shift-end
+      // (no new start between) previously re-extended it, so heartbeats
+      // logged after the shift had already ended padded a 1h shift
+      // into a >=6h QUALIFIES.
+      windowEndMs = ms;
+      segmentEndIdx = i;
+      segmentClosed = true;
+    }
+  });
+  // Gate/settled/ended/starts come from the same segment, not the whole
+  // file: a quality-gate or item-done appended after shift-end (or left
+  // over from a previous shift) previously satisfied those checks for a
+  // shift that ended with no gate recorded and an item still pending.
+  const segmentRows = segmentStartIdx >= 0
+    ? rows.slice(segmentStartIdx, segmentEndIdx >= 0 ? segmentEndIdx + 1 : undefined)
+    : [];
+  const state = replay(segmentRows);
+  const inWindow = ms => windowStartMs !== null && ms >= windowStartMs &&
+    (windowEndMs === null || ms <= windowEndMs);
+  // Coverage stamps come from the segment rows only, not every row whose
+  // timestamp falls in the window: heartbeats appended after shift-end
+  // but backdated into a silent gap previously filled that gap and
+  // qualified a shift nobody was awake for. The same backfill inside the
+  // segment (appended just before shift-end, timestamps hours behind the
+  // rows above them) also filled the gap, because stamps were sorted:
+  // only stamps that advance the segment's clock count as coverage, in
+  // file order. A small NTP step backwards is harmless — those rows are
+  // skipped until the clock catches up, and the gap is measured from
+  // the furthest stamp actually reached in order.
+  const stamps = [];
+  for (const r of segmentRows) {
+    const ms = Date.parse(r?.ts);
+    if (Number.isFinite(ms) && inWindow(ms) &&
+        (stamps.length === 0 || ms >= stamps[stamps.length - 1])) stamps.push(ms);
+  }
   let maxGapMinutesSeen = 0;
   for (let i = 1; i < stamps.length; i++) {
     maxGapMinutesSeen = Math.max(maxGapMinutesSeen, (stamps[i] - stamps[i - 1]) / 60000);
   }
+  const spanHours = windowStartMs !== null && windowEndMs !== null && windowEndMs >= windowStartMs
+    ? Math.round(((windowEndMs - windowStartMs) / 3600000) * 100) / 100 : 0;
   const chain = verifyChain(rows);
   const checks = {
     chainIntact: chain.ok,
-    span: state.spanHours >= minHours,
+    // A log with no shift-start is not a shift at all: heartbeats, a gate
+    // row and a shift-end alone previously qualified as a >=6h unattended
+    // run (starts=0) — evidence of a run that never began.
+    started: state.starts >= 1,
+    span: spanHours >= minHours,
     coverage: stamps.length > 1 && maxGapMinutesSeen <= maxGapMinutes,
     ended: state.ended,
     settled: state.pending.length === 0,
@@ -33,7 +91,7 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
   return {
     ok: Object.values(checks).every(Boolean),
     checks,
-    spanHours: state.spanHours,
+    spanHours,
     maxGapMinutes: Math.round(maxGapMinutesSeen * 100) / 100,
     starts: state.starts,
     recovered: state.starts > 1,
@@ -47,6 +105,7 @@ export function evidenceReport(v) {
   const mark = b => (b ? "PASS" : "FAIL");
   return [
     `# Unattended-run evidence`,
+    `- Shift started: ${v.starts} start${v.starts === 1 ? "" : "s"} [${mark(v.checks.started)}]`,
     `- Span: ${v.spanHours}h [${mark(v.checks.span)}]`,
     `- Heartbeat coverage: max gap ${v.maxGapMinutes}min [${mark(v.checks.coverage)}]`,
     `- Shift ended cleanly: [${mark(v.checks.ended)}]`,
