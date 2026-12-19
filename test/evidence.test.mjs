@@ -171,3 +171,17 @@ test("a run seconds short of 6h does not qualify on rounding", () => {
   exact.push(row(360, "quality-gate", { status: "OK" }), row(360, "shift-end"));
   assert.equal(verifyEvidence(exact).ok, true);
 });
+
+test("a gate verdict from before the last fix does not qualify the final state", () => {
+  const rows = [row(0, "shift-start"), row(10, "quality-gate", { status: "OK" })];
+  for (let m = 20; m <= 350; m += 10) rows.push(row(m, "heartbeat"));
+  rows.push(row(355, "item-start", { key: "A" }), row(358, "item-done", { key: "A" }),
+    row(362, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.gate, "OK");
+  assert.equal(v.checks.gatePassing, false);
+  assert.equal(v.ok, false);
+  // Re-gating after the last item activity qualifies again.
+  rows.splice(rows.length - 1, 0, row(360, "quality-gate", { status: "OK" }));
+  assert.equal(verifyEvidence(rows).ok, true);
+});
