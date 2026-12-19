@@ -366,3 +366,8 @@ PASSING quality gate — a gate row with status ERROR previously satisfied
 the gateRecorded check, so a clean 6h run whose gate failed reported
 QUALIFIES. Check renamed gatePassing (status === "OK"), report line
 updated. 1 new test, suite 147/147.
+Progress 2026-12-20 01:44 watchdog: evidence span check now judges the
+raw duration, not the rounded display value — a 359.7-minute run
+displayed as 6.00h and previously reported QUALIFIES 18 seconds short
+of six hours (reproduced before fixing). Exactly 6h still qualifies.
+1 new test, suite 148/148.
