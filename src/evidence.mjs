@@ -55,11 +55,20 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
   // early in the night previously qualified a run whose last fix landed
   // hours later and was never gated. Heartbeats after the gate are fine;
   // any item activity after the last gate row makes that verdict stale.
-  let lastGateIdx = -1, lastItemIdx = -1;
+  let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = NaN, lastItemMs = NaN;
   segmentRows.forEach((r, i) => {
-    if (r?.kind === "quality-gate") lastGateIdx = i;
-    else if (r?.kind === "item-start" || r?.kind === "item-done" || r?.kind === "item-human") lastItemIdx = i;
+    if (r?.kind === "quality-gate") { lastGateIdx = i; lastGateMs = Date.parse(r.ts); }
+    else if (r?.kind === "item-start" || r?.kind === "item-done" || r?.kind === "item-human") {
+      lastItemIdx = i; lastItemMs = Date.parse(r.ts);
+    }
   });
+  // Row order alone is not freshness: a gate row appended after the last
+  // fix but timestamped hours before it (backdated/backfilled) judged a
+  // state that did not include that fix, yet still qualified. The gate
+  // verdict must also be stamped at or after the last item activity;
+  // unparseable stamps cannot prove freshness.
+  const gateFresh = lastGateIdx > lastItemIdx &&
+    (lastItemIdx < 0 || (Number.isFinite(lastGateMs) && Number.isFinite(lastItemMs) && lastGateMs >= lastItemMs));
   const inWindow = ms => windowStartMs !== null && ms >= windowStartMs &&
     (windowEndMs === null || ms <= windowEndMs);
   // Coverage stamps come from the segment rows only, not every row whose
@@ -102,7 +111,7 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
     // The qualify bar is a PASSING gate, not a recorded one: a gate row
     // with status ERROR previously satisfied this check, so a 6h run
     // whose quality gate failed still reported QUALIFIES.
-    gatePassing: state.gate === "OK" && lastGateIdx > lastItemIdx,
+    gatePassing: state.gate === "OK" && gateFresh,
   };
   return {
     ok: Object.values(checks).every(Boolean),
