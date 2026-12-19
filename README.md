@@ -9,7 +9,7 @@ merges until the SonarQube quality gate passes; morning report at handover.
 
 Qualify checklist:
 - [ ] WeMakeDevs registration (new-password step needs vault card in main chat)
-- [ ] Public GitHub repo started during hackathon (local scaffold 2026-12-18)
+- [x] Public GitHub repo started during hackathon: https://github.com/waw666waw666/night-shift (created + pushed 2026-12-19, local scaffold 2026-12-18)
 - [ ] SonarQube Cloud project + quality gate passing on main
       (signup route TBD: GitHub OAuth binding conflicts with standing red line)
 - [ ] Built mainly with Tirion (model key TBD; free pools / Ollama)
@@ -251,3 +251,5 @@ evidence log and would be redone after every restart; a padded key
 (" A ") planned as a different identity from "A". Triage now treats
 blank as keyless (human) and planNight trims padded keys. 1 new test.
 Suite 128/128.
+
+Progress 2026-12-19 09:30 daily run: suite re-run 128/128; public repo created and pushed (38 files, main), .env.example + .gitignore added; official page re-verified (deadline Wed Dec 23 11:59 PM IST = Dec 24 02:29 Beijing; qualify = public repo + SonarQube gate passing + >=6h Omega run log + <=3min demo with pull-the-plug + feedback form). Still open: WeMakeDevs registration (password card), SonarQube Cloud project/gate (GitHub-OAuth route conflicts with standing red line, alternative route TBD), Tirion build evidence, 6h run, video, feedback form.
