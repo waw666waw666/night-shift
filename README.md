@@ -376,3 +376,8 @@ body is written to a unique temp file and hard-linked into place, so the
 lock never appears empty. Previously a second shift starting between the
 exclusive create and the write read an empty/corrupt lock, stole it, and
 ran concurrently (reproduced before fixing). 1 new test, suite 157/157.
+Progress 2026-12-20 07:44 watchdog: createPatchFixer no longer spreads the
+untrusted proposal into applyPatch — a proposal carrying its own
+`workspace` previously wrote outside the fence entirely, and a huge
+`maxPatchBytes` defeated the size cap (both reproduced before fixing).
+Only file/find/replace are picked now. 1 new test, suite 161/161.
