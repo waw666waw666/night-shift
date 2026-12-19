@@ -129,16 +129,22 @@ export function handoverReport(rows) {
   // Row order and timestamps both count (a backdated gate row appended
   // after the fix judged a state without it), and the gate stamp must
   // fall inside the segment window.
+  const windowStartMs = segmentRows.length ? Date.parse(segmentRows[0].ts) : NaN;
+  const windowEndMs = segmentEndIdx >= 0 ? Date.parse(rows[segmentEndIdx].ts) : null;
   let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = NaN, lastItemMs = NaN;
+  let itemOutsideWindow = false;
   segmentRows.forEach((r, i) => {
     if (r?.kind === "quality-gate") { lastGateIdx = i; lastGateMs = Date.parse(r.ts); }
     else if (r?.kind === "item-start" || r?.kind === "item-done" || r?.kind === "item-human") {
       lastItemIdx = i; lastItemMs = Date.parse(r.ts);
+      // Same bar as evidence: item activity stamped outside the shift
+      // window (a fix dated before shift-start, row inside the segment)
+      // is not this night's work and must not bless a merge.
+      if (!Number.isFinite(lastItemMs) || lastItemMs < windowStartMs ||
+          (windowEndMs !== null && lastItemMs > windowEndMs)) itemOutsideWindow = true;
     }
   });
-  const windowStartMs = segmentRows.length ? Date.parse(segmentRows[0].ts) : NaN;
-  const windowEndMs = segmentEndIdx >= 0 ? Date.parse(rows[segmentEndIdx].ts) : null;
-  const gateFresh = lastGateIdx > lastItemIdx &&
+  const gateFresh = !itemOutsideWindow && lastGateIdx > lastItemIdx &&
     Number.isFinite(lastGateMs) && lastGateMs >= windowStartMs &&
     (windowEndMs === null || lastGateMs <= windowEndMs) &&
     (lastItemIdx < 0 || (Number.isFinite(lastItemMs) && lastGateMs >= lastItemMs));

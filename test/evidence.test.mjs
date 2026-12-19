@@ -221,3 +221,14 @@ test("a gate stamped outside the shift window does not qualify", () => {
   const atEnd = fullRun().map(r => r.kind === "quality-gate" ? row(362, "quality-gate", { status: "OK" }) : r);
   assert.equal(verifyEvidence(atEnd).ok, true);
 });
+
+test("item activity stamped before shift-start does not qualify", () => {
+  // Fix dated hours before the shift began, its row inside the segment:
+  // this shift fixed nothing, yet used to report QUALIFIES.
+  const rows = [row(0, "shift-start"), row(-300, "item-done", { key: "A" })];
+  for (let m = 0; m <= 360; m += 15) rows.push(row(m, "heartbeat"));
+  rows.push(row(361, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  const v = verifyEvidence(rows);
+  assert.equal(v.checks.gatePassing, false);
+  assert.equal(v.ok, false);
+});

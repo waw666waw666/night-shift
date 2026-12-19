@@ -317,3 +317,15 @@ test("gate OK before the last fix is stale and blocks merge", () => {
   ];
   assert.match(handoverReport(regated), /SAFE TO MERGE/);
 });
+
+test("fix stamped before shift-start does not bless a merge", () => {
+  const rows = [
+    row(T(0), "shift-start"),
+    row("2026-12-19T19:00:00.000Z", "item-done", { key: "A", detail: "fixed before shift" }),
+    row(T(6), "quality-gate", { status: "OK" }),
+    row(T(6), "shift-end"),
+  ];
+  const md = handoverReport(rows);
+  assert.match(md, /DO NOT MERGE/);
+  assert.doesNotMatch(md, /Merge decision: SAFE TO MERGE/);
+});

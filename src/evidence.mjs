@@ -56,10 +56,18 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
   // hours later and was never gated. Heartbeats after the gate are fine;
   // any item activity after the last gate row makes that verdict stale.
   let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = NaN, lastItemMs = NaN;
+  let itemOutsideWindow = false;
   segmentRows.forEach((r, i) => {
     if (r?.kind === "quality-gate") { lastGateIdx = i; lastGateMs = Date.parse(r.ts); }
     else if (r?.kind === "item-start" || r?.kind === "item-done" || r?.kind === "item-human") {
       lastItemIdx = i; lastItemMs = Date.parse(r.ts);
+      // Item activity stamped outside the shift window (a fix dated
+      // hours before shift-start, its row sitting inside the segment)
+      // was not done by this shift; counting it let a night that fixed
+      // nothing qualify on a pre-shift item-done. Unparseable stamps
+      // cannot prove the work happened in-window either.
+      if (!Number.isFinite(lastItemMs) || lastItemMs < windowStartMs ||
+          (windowEndMs !== null && lastItemMs > windowEndMs)) itemOutsideWindow = true;
     }
   });
   const inWindow = ms => windowStartMs !== null && ms >= windowStartMs &&
@@ -72,7 +80,7 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
   // the shift window itself: a gate row sitting before shift-end in the
   // file but stamped days after the shift ended (or before it began, on
   // a no-item night) never judged this shift at all, yet qualified it.
-  const gateFresh = lastGateIdx > lastItemIdx &&
+  const gateFresh = !itemOutsideWindow && lastGateIdx > lastItemIdx &&
     Number.isFinite(lastGateMs) && inWindow(lastGateMs) &&
     (lastItemIdx < 0 || (Number.isFinite(lastItemMs) && lastGateMs >= lastItemMs));
   // Coverage stamps come from the segment rows only, not every row whose
