@@ -201,3 +201,23 @@ test("a backdated gate row appended after the last fix does not qualify", () => 
   rows.splice(rows.length - 1, 0, row(360, "quality-gate", { status: "OK" }));
   assert.equal(verifyEvidence(rows).ok, true);
 });
+
+test("a gate stamped outside the shift window does not qualify", () => {
+  // Gate row before shift-end in the file, but stamped a week after the
+  // shift ended: it never judged this shift, yet used to qualify it.
+  const future = fullRun().map(r => r.kind === "quality-gate" ? row(10080, "quality-gate", { status: "OK" }) : r);
+  const v1 = verifyEvidence(future);
+  assert.equal(v1.gate, "OK");
+  assert.equal(v1.checks.gatePassing, false);
+  assert.equal(v1.ok, false);
+  // Same for a gate stamped before the shift began on a no-item night.
+  const past = [row(0, "shift-start")];
+  for (let m = 15; m <= 360; m += 15) past.push(row(m, "heartbeat"));
+  past.push(row(-10080, "quality-gate", { status: "OK" }), row(362, "shift-end"));
+  const v2 = verifyEvidence(past);
+  assert.equal(v2.checks.gatePassing, false);
+  assert.equal(v2.ok, false);
+  // A gate stamped exactly at shift-end still qualifies.
+  const atEnd = fullRun().map(r => r.kind === "quality-gate" ? row(362, "quality-gate", { status: "OK" }) : r);
+  assert.equal(verifyEvidence(atEnd).ok, true);
+});

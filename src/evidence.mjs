@@ -62,15 +62,19 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
       lastItemIdx = i; lastItemMs = Date.parse(r.ts);
     }
   });
+  const inWindow = ms => windowStartMs !== null && ms >= windowStartMs &&
+    (windowEndMs === null || ms <= windowEndMs);
   // Row order alone is not freshness: a gate row appended after the last
   // fix but timestamped hours before it (backdated/backfilled) judged a
   // state that did not include that fix, yet still qualified. The gate
   // verdict must also be stamped at or after the last item activity;
-  // unparseable stamps cannot prove freshness.
+  // unparseable stamps cannot prove freshness. It must also fall inside
+  // the shift window itself: a gate row sitting before shift-end in the
+  // file but stamped days after the shift ended (or before it began, on
+  // a no-item night) never judged this shift at all, yet qualified it.
   const gateFresh = lastGateIdx > lastItemIdx &&
-    (lastItemIdx < 0 || (Number.isFinite(lastGateMs) && Number.isFinite(lastItemMs) && lastGateMs >= lastItemMs));
-  const inWindow = ms => windowStartMs !== null && ms >= windowStartMs &&
-    (windowEndMs === null || ms <= windowEndMs);
+    Number.isFinite(lastGateMs) && inWindow(lastGateMs) &&
+    (lastItemIdx < 0 || (Number.isFinite(lastItemMs) && lastGateMs >= lastItemMs));
   // Coverage stamps come from the segment rows only, not every row whose
   // timestamp falls in the window: heartbeats appended after shift-end
   // but backdated into a silent gap previously filled that gap and
