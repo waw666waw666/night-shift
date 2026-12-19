@@ -83,3 +83,20 @@ test("stealing never deletes a live lock that replaced the stale one mid-steal",
   assert.equal(cur.pid, 888);
   assert.equal(cur.token, "theirs");
 });
+
+test("release never deletes a live lock that replaced ours mid-release", () => {
+  const log = logIn();
+  const mine = acquireLock(log, {
+    pid: 777,
+    // Our lock is judged stale and stolen after we check the token but
+    // before we remove the file; the path now holds a live owner's lock.
+    onBeforeRelease: () => writeFileSync(
+      `${log}.lock`,
+      JSON.stringify({ pid: 888, token: "theirs", startedAt: "2026-12-20T00:00:00Z" }),
+    ),
+  });
+  mine.release();
+  const cur = JSON.parse(readFileSync(`${log}.lock`, "utf8"));
+  assert.equal(cur.pid, 888);
+  assert.equal(cur.token, "theirs");
+});
