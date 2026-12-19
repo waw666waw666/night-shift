@@ -7,7 +7,13 @@
 // a lock held by a live pid refuses the second run up front, naming the
 // pid. Release only removes the file if the token still matches, so a
 // stolen lock is never deleted by its previous owner.
-import { writeFileSync, readFileSync, unlinkSync } from "node:fs";
+//
+// Publishing is atomic: the body is written to a unique temp file first,
+// then hard-linked into place (link fails with EEXIST if the lock already
+// exists). Creating the lock directly with "wx" would expose an empty file
+// between create and write, and a second shift starting in that window
+// would read it as a corrupt lock, steal it, and run concurrently.
+import { writeFileSync, readFileSync, unlinkSync, linkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 const pidAlive = (pid) => {
@@ -20,9 +26,15 @@ export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, no
   const lockPath = `${logPath}.lock`;
   const token = randomUUID();
   const body = JSON.stringify({ pid, token, startedAt: now().toISOString() }) + "\n";
+  const tmpPath = `${lockPath}.tmp-${pid}-${token}`;
+  const publish = () => {
+    writeFileSync(tmpPath, body, { flag: "wx" });
+    try { linkSync(tmpPath, lockPath); }
+    finally { try { unlinkSync(tmpPath); } catch { /* temp already gone */ } }
+  };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      writeFileSync(lockPath, body, { flag: "wx" });
+      publish();
       return {
         lockPath,
         release() {

@@ -371,3 +371,8 @@ raw duration, not the rounded display value — a 359.7-minute run
 displayed as 6.00h and previously reported QUALIFIES 18 seconds short
 of six hours (reproduced before fixing). Exactly 6h still qualifies.
 1 new test, suite 148/148.
+Progress 2026-12-20 05:44 watchdog: lock publishing is now atomic — the
+body is written to a unique temp file and hard-linked into place, so the
+lock never appears empty. Previously a second shift starting between the
+exclusive create and the write read an empty/corrupt lock, stole it, and
+ran concurrently (reproduced before fixing). 1 new test, suite 157/157.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireLock } from "../src/lock.mjs";
@@ -50,4 +50,15 @@ test("release never deletes a lock that was stolen by someone else", () => {
   mine.release();
   assert.equal(existsSync(mine.lockPath), true);
   assert.equal(JSON.parse(readFileSync(mine.lockPath, "utf8")).pid, 888);
+});
+
+test("publishing leaves no temp file and the lock is complete on arrival", () => {
+  const log = logIn();
+  const lock = acquireLock(log, { pid: 999 });
+  const dir = log.slice(0, log.lastIndexOf("/"));
+  assert.deepEqual(readdirSync(dir).sort(), ["shift.jsonl.lock"]);
+  const body = JSON.parse(readFileSync(lock.lockPath, "utf8"));
+  assert.equal(body.pid, 999);
+  assert.ok(body.token && body.startedAt);
+  lock.release();
 });
