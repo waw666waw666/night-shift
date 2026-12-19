@@ -13,7 +13,7 @@
 // exists). Creating the lock directly with "wx" would expose an empty file
 // between create and write, and a second shift starting in that window
 // would read it as a corrupt lock, steal it, and run concurrently.
-import { writeFileSync, readFileSync, unlinkSync, linkSync } from "node:fs";
+import { writeFileSync, readFileSync, unlinkSync, linkSync, renameSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 const pidAlive = (pid) => {
@@ -22,7 +22,7 @@ const pidAlive = (pid) => {
   catch (e) { return e?.code === "EPERM"; } // exists but not ours to signal
 };
 
-export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, now = () => new Date() } = {}) {
+export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, now = () => new Date(), onBeforeSteal = null } = {}) {
   const lockPath = `${logPath}.lock`;
   const token = randomUUID();
   const body = JSON.stringify({ pid, token, startedAt: now().toISOString() }) + "\n";
@@ -32,7 +32,7 @@ export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, no
     try { linkSync(tmpPath, lockPath); }
     finally { try { unlinkSync(tmpPath); } catch { /* temp already gone */ } }
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       publish();
       return {
@@ -46,15 +46,40 @@ export function acquireLock(logPath, { pid = process.pid, isAlive = pidAlive, no
       };
     } catch (e) {
       if (e?.code !== "EEXIST") throw e;
-      let owner = null;
-      try { owner = JSON.parse(readFileSync(lockPath, "utf8")); } catch { /* corrupt lock */ }
+      let owner = null, raw = null;
+      try { raw = readFileSync(lockPath, "utf8"); owner = JSON.parse(raw); } catch { /* corrupt lock */ }
       if (owner && isAlive(owner.pid)) {
         throw new Error(
           `another night shift is already running (pid ${owner.pid}, started ${owner.startedAt ?? "unknown"}, lock ${lockPath}); refusing to share the evidence log`,
         );
       }
-      // Stale or corrupt lock (previous run was killed): steal it.
-      try { unlinkSync(lockPath); } catch { /* raced: next attempt sees the new owner */ }
+      // Stale or corrupt lock (previous run was killed): steal it, but
+      // never by blind unlink — another shift may have stolen the same
+      // stale lock and published its own live lock since we read it, and
+      // unlinking by path would delete that live lock and let both run.
+      // Rename is atomic: exactly one stealer moves the file. Verify the
+      // moved bytes are the stale lock we judged; if they are someone
+      // else's newer lock, link it back untouched and refuse/retry.
+      onBeforeSteal?.();
+      const trashPath = `${lockPath}.steal-${pid}-${token}`;
+      try { renameSync(lockPath, trashPath); }
+      catch { continue; /* raced: next attempt sees the new owner */ }
+      let movedRaw = null;
+      try { movedRaw = readFileSync(trashPath, "utf8"); } catch { /* unreadable: treat as not ours to judge */ }
+      if (movedRaw !== null && movedRaw === raw) {
+        try { unlinkSync(trashPath); } catch { /* already gone */ }
+        continue; // stale lock removed; retry publish
+      }
+      let moved = null;
+      try { moved = JSON.parse(movedRaw); } catch { /* corrupt newer lock */ }
+      try { linkSync(trashPath, lockPath); } catch { /* a third lock already published */ }
+      try { unlinkSync(trashPath); } catch { /* already gone */ }
+      if (moved && isAlive(moved.pid)) {
+        throw new Error(
+          `another night shift is already running (pid ${moved.pid}, started ${moved.startedAt ?? "unknown"}, lock ${lockPath}); refusing to share the evidence log`,
+        );
+      }
+      // Newer lock was stale/corrupt too: loop and judge it afresh.
     }
   }
   throw new Error(`could not acquire lock ${lockPath} after stealing a stale lock; another run may have just started`);

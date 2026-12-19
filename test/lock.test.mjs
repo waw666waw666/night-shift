@@ -62,3 +62,24 @@ test("publishing leaves no temp file and the lock is complete on arrival", () =>
   assert.ok(body.token && body.startedAt);
   lock.release();
 });
+
+test("stealing never deletes a live lock that replaced the stale one mid-steal", () => {
+  const log = logIn();
+  writeFileSync(`${log}.lock`, JSON.stringify({ pid: 444, token: "old", startedAt: "2026-12-18T00:00:00Z" }));
+  // Another shift steals the stale lock and publishes its own live lock
+  // after we read the stale owner but before we remove it.
+  assert.throws(
+    () => acquireLock(log, {
+      pid: 555,
+      isAlive: (p) => p === 888,
+      onBeforeSteal: () => writeFileSync(
+        `${log}.lock`,
+        JSON.stringify({ pid: 888, token: "theirs", startedAt: "2026-12-20T00:00:00Z" }),
+      ),
+    }),
+    /already running \(pid 888/,
+  );
+  const cur = JSON.parse(readFileSync(`${log}.lock`, "utf8"));
+  assert.equal(cur.pid, 888);
+  assert.equal(cur.token, "theirs");
+});
