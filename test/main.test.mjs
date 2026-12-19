@@ -48,7 +48,7 @@ test("dry-run end to end: fake clock 6h shift qualifies and writes handover", as
   // Dry-run gate is UNKNOWN, so evidence must NOT claim qualification.
   assert.equal(r.evidence.ok, false);
   assert.equal(r.evidence.checks.span, true);
-  assert.equal(r.evidence.checks.gateRecorded, false);
+  assert.equal(r.evidence.checks.gatePassing, false);
   const handover = readFileSync(config.handoverPath, "utf8");
   assert.match(handover, /Night Shift handover/);
   assert.match(handover, /DOES NOT QUALIFY YET/);
