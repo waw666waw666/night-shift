@@ -277,3 +277,21 @@ test("log-supplied backslashes cannot undo the page's own escapes", () => {
   assert.ok(md.includes("C:\\\\tmp"), "ordinary path backslash doubled");
   assert.match(md, /DO NOT MERGE/);
 });
+
+test("second empty shift inherits nothing from the previous night", () => {
+  const rows = [
+    row("2026-12-19T22:00:00.000Z", "shift-start"),
+    row("2026-12-19T23:00:00.000Z", "item-start", { key: "OLD" }),
+    row("2026-12-19T23:30:00.000Z", "item-done", { key: "OLD", detail: "fixed last night" }),
+    row("2026-12-20T04:00:00.000Z", "quality-gate", { status: "OK" }),
+    row("2026-12-20T04:05:00.000Z", "shift-end"),
+    row("2026-12-20T22:00:00.000Z", "shift-start"),
+    row("2026-12-21T04:00:00.000Z", "quality-gate", { status: "OK" }),
+    row("2026-12-21T04:05:00.000Z", "shift-end"),
+  ];
+  const md = handoverReport(rows);
+  assert.match(md, /Fixed overnight \(0\)/);
+  assert.doesNotMatch(md, /OLD/);
+  assert.match(md, /DO NOT MERGE \(nothing fixed overnight\)/);
+  assert.doesNotMatch(md, /SAFE TO MERGE/);
+});
