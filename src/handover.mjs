@@ -130,9 +130,9 @@ export function handoverReport(rows) {
   // Row order and timestamps both count (a backdated gate row appended
   // after the fix judged a state without it), and the gate stamp must
   // fall inside the segment window.
-  const windowStartMs = segmentRows.length ? Date.parse(segmentRows[0].ts) : NaN;
+  const windowStartMs = segmentRows.length ? Date.parse(segmentRows[0].ts) : Number.NaN;
   const windowEndMs = segmentEndIdx >= 0 ? Date.parse(rows[segmentEndIdx].ts) : null;
-  let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = NaN, lastItemMs = NaN;
+  let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = Number.NaN, lastItemMs = Number.NaN;
   let itemOutsideWindow = false;
   segmentRows.forEach((r, i) => {
     if (r?.kind === "quality-gate") { lastGateIdx = i; lastGateMs = Date.parse(r.ts); }

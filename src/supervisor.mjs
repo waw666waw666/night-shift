@@ -74,7 +74,7 @@ export async function superviseShift({
   // stamp() inside the log would throw on every append, crashing the
   // shift with no shift-end row. Read the clock through a guard so a
   // throw is treated exactly like an invalid Date everywhere below.
-  const safeNowMs = () => { try { return now()?.getTime?.(); } catch { return NaN; } };
+  const safeNowMs = () => { try { return now()?.getTime?.(); } catch { return Number.NaN; } };
   const startMs0 = safeNowMs();
   if (!Number.isFinite(startMs0)) {
     throw new Error("now() must return a valid Date");

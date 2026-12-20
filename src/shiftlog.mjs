@@ -45,7 +45,7 @@ export function openShiftLog(path, now = () => new Date()) {
   let lastStamp = null;
   const stamp = () => {
     let t;
-    try { t = now()?.getTime?.(); } catch { t = NaN; } // throwing clock: reuse last stamp
+    try { t = now()?.getTime?.(); } catch { t = Number.NaN; } // throwing clock: reuse last stamp
     if (Number.isFinite(t)) lastStamp = new Date(t).toISOString();
     return lastStamp ?? new Date().toISOString();
   };

@@ -13,6 +13,8 @@ import { parseSonarIssues, parseQualityGate } from "./sonar.mjs";
 
 const sleepReal = ms => new Promise(r => setTimeout(r, ms));
 
+const trimTrailingSlashes = (s) => { let out = String(s); while (out.endsWith("/")) out = out.slice(0, -1); return out; };
+
 export function createSonarClient({
   baseUrl = "https://sonarcloud.io",
   organization,
@@ -29,7 +31,7 @@ export function createSonarClient({
   if (!projectKey) throw new Error("projectKey is required");
   if (!token) throw new Error("token is required (pass from env, never hardcode)");
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error(`timeoutMs must be a positive number, got: ${timeoutMs}`);
-  const base = String(baseUrl).replace(/\/+$/, "");
+  const base = trimTrailingSlashes(baseUrl);
   const auth = "Basic " + Buffer.from(`${token}:`).toString("base64");
 
   async function getJson(path, params) {

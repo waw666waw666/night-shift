@@ -25,8 +25,10 @@ const withTimeout = async (fn, timeoutMs, label) => {
 // configured model is in the served list when the endpoint returns one.
 // Some local servers (Ollama) answer /models without auth; the key, when
 // set, travels only in the Authorization header.
+const trimTrailingSlashes = (s) => { let out = String(s); while (out.endsWith("/")) out = out.slice(0, -1); return out; };
+
 export async function probeModel({ baseUrl, name, apiKey, fetchImpl = fetch, timeoutMs = 10000 }) {
-  const url = `${String(baseUrl).replace(/\/+$/, "")}/models`;
+  const url = `${trimTrailingSlashes(baseUrl)}/models`;
   const res = await withTimeout(() => fetchImpl(url, {
     headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {},
   }), timeoutMs, "model probe");

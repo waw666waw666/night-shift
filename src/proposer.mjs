@@ -7,6 +7,8 @@
 // The API key travels only in the Authorization header: never in errors,
 // never in the prompt, never logged.
 import { checkPatchPath, readTextFile, containsSecretLike } from "./fixer.mjs";
+const trimTrailingSlashes = (s) => { let out = String(s); while (out.endsWith("/")) out = out.slice(0, -1); return out; };
+
 export { containsSecretLike };
 
 const MAX_CONTEXT_BYTES = 32768;
@@ -33,7 +35,13 @@ export function buildPrompt(item, fileText) {
 export function parseProposal(text) {
   if (typeof text !== "string" || !text.trim()) throw new Error("model returned empty reply");
   // Tolerate one markdown fence pair; anything else must be bare JSON.
-  const body = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  let body = text.trim();
+  if (body.startsWith("```")) {
+    const nl = body.indexOf("\n");
+    if (nl === -1) body = body.slice(3).replace(/^json/i, "");
+    else body = body.slice(nl + 1);
+    if (body.trimEnd().endsWith("```")) body = body.trimEnd().slice(0, -3);
+  }
   let obj;
   try { obj = JSON.parse(body); } catch { throw new Error("model reply is not valid JSON (human review)"); }
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("model reply is not a JSON object");
@@ -57,7 +65,7 @@ export function createModelProposer({
   if (!baseUrl) missing.push("baseUrl");
   if (!model) missing.push("model");
   if (missing.length) throw new Error(`createModelProposer missing: ${missing.join(", ")}`);
-  const url = `${String(baseUrl).replace(/\/+$/, "")}/chat/completions`;
+  const url = `${trimTrailingSlashes(baseUrl)}/chat/completions`;
 
   return async (item) => {
     const file = item?.component ?? item?.file;

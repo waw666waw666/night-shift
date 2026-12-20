@@ -56,7 +56,7 @@ export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) 
   // early in the night previously qualified a run whose last fix landed
   // hours later and was never gated. Heartbeats after the gate are fine;
   // any item activity after the last gate row makes that verdict stale.
-  let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = NaN, lastItemMs = NaN;
+  let lastGateIdx = -1, lastItemIdx = -1, lastGateMs = Number.NaN, lastItemMs = Number.NaN;
   let itemOutsideWindow = false;
   segmentRows.forEach((r, i) => {
     if (r?.kind === "quality-gate") { lastGateIdx = i; lastGateMs = Date.parse(r.ts); }
