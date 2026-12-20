@@ -68,3 +68,22 @@ test("masks whole JWTs and URL userinfo passwords", () => {
   assert.ok(out.includes("https://user:[REDACTED]@example.com/repo.git"));
   assert.ok(out.includes("https://example.com/no-creds"), "credential-free URLs stay intact");
 });
+
+test("masks env-style secret names, cookie headers, PEM blocks, known prefixes", () => {
+  const input = [
+    "SONAR_TOKEN=squ_abc123def456",
+    "OPENAI_API_KEY=sk-proj-abc123def456ghi789",
+    "export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "Cookie: session=abc123def456; theme=dark",
+    "-----BEGIN PRIVATE KEY-----\nMIIBVAIBADANBg==\n-----END PRIVATE KEY-----",
+    "AKIAIOSFODNN7EXAMPLE xoxb-1234-5678-abcdefghijklmnop",
+    "tokenize: rarely, retries=3",
+  ].join("\n");
+  const out = redactSecrets(input);
+  for (const leaked of ["squ_abc123def456", "sk-proj-abc123def456ghi789",
+    "wJalrXUtnFEMI", "abc123def456; theme", "MIIBVAIBADANBg",
+    "AKIAIOSFODNN7EXAMPLE", "xoxb-1234-5678"]) {
+    assert.ok(!out.includes(leaked), `must not leak ${leaked}`);
+  }
+  assert.ok(out.includes("tokenize: rarely, retries=3"), "prose stays intact");
+});
