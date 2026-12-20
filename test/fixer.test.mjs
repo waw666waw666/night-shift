@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { applyPatch, createPatchFixer } from "../src/fixer.mjs";
 
 const ws = () => mkdtempSync(join(tmpdir(), "ns-fixer-"));
@@ -49,6 +49,24 @@ test("refuses nested sensitive paths, not just top-level ones", () => {
   assert.throws(() => applyPatch({ workspace: dir, file: "sub/.github/workflows/ci.yml", find: "push", replace: "pull" }), /sensitive/);
   assert.throws(() => applyPatch({ workspace: dir, file: "id_ed25519", find: "KEY", replace: "PWN" }), /sensitive/);
   assert.equal(readFileSync(join(dir, "sub", ".git", "config"), "utf8"), "[core]\n");
+});
+
+test("refuses credential dotfiles the .env pattern misses", () => {
+  const dir = ws();
+  // .envrc/.npmrc/.netrc/.pypirc carry live tokens; .docker/config.json
+  // and .kube/config hold registry/cluster credentials. The proposer
+  // reads through the same fence, so unfenced = shown to the model.
+  for (const f of [".envrc", ".npmrc", ".netrc", ".pypirc", "sub/.npmrc"]) {
+    mkdirSync(join(dir, dirname(f)), { recursive: true });
+    writeFileSync(join(dir, f), "token=abc\n");
+    assert.throws(() => applyPatch({ workspace: dir, file: f, find: "abc", replace: "evil" }), /sensitive/, f);
+    assert.equal(readFileSync(join(dir, f), "utf8"), "token=abc\n", f);
+  }
+  for (const f of [".docker/config.json", ".kube/config"]) {
+    mkdirSync(join(dir, dirname(f)), { recursive: true });
+    writeFileSync(join(dir, f), "{}");
+    assert.throws(() => applyPatch({ workspace: dir, file: f, find: "{}", replace: "{\"x\":1}" }), /sensitive/, f);
+  }
 });
 
 test("refuses stale, ambiguous, no-op and oversized proposals without touching the file", () => {

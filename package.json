@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/triage.test.mjs test/shiftlog.test.mjs test/runner.test.mjs test/evidence.test.mjs test/handover.test.mjs test/supervisor.test.mjs test/sonar-client.test.mjs test/main.test.mjs test/fixer.test.mjs test/proposer.test.mjs test/verify.test.mjs test/preflight.test.mjs test/stop.test.mjs test/lock.test.mjs test/omega.test.mjs test/chain.test.mjs"
+    "test": "node --test test/triage.test.mjs test/shiftlog.test.mjs test/runner.test.mjs test/evidence.test.mjs test/handover.test.mjs test/supervisor.test.mjs test/sonar-client.test.mjs test/main.test.mjs test/fixer.test.mjs test/proposer.test.mjs test/verify.test.mjs test/preflight.test.mjs test/stop.test.mjs test/lock.test.mjs test/omega.test.mjs test/chain.test.mjs test/redact.test.mjs"
   },
   "keywords": [],
   "author": "",

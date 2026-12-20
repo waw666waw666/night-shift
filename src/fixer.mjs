@@ -26,6 +26,13 @@ const SENSITIVE = [
   /secret/i, /(^|\/)\.git(\/|$)/, /(^|\/)\.github\/workflows\//,
   /(^|\/)\.ssh\//,
   /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/,
+  // Credential dotfiles the .env pattern misses: .envrc (direnv exports),
+  // .npmrc/_authToken, .netrc, .pypirc carry live tokens, and
+  // .docker/config.json / .kube/config / .aws / .gnupg hold registry,
+  // cluster and cloud credentials. The proposer reads through this same
+  // fence, so an unfenced one is also shown to the model verbatim.
+  /^\.(envrc|npmrc|netrc|pypirc)$/i,
+  /(^|\/)\.(docker|kube|aws|azure|gnupg)\//,
 ];
 
 export function checkPatchPath(workspace, file) {
