@@ -71,3 +71,20 @@ test("declining fixer never starts the harness", async () => {
   await assert.rejects(() => fixer({ component: "a.mjs" }), /declined/);
   assert.equal(started, false);
 });
+
+test("file-only item still runs the governed check and rolls back on failure", async () => {
+  const dir = ws();
+  writeFileSync(join(dir, "a.mjs"), "export const x = 1;\n");
+  let harnessCalled = false;
+  const fixer = createOmegaGovernedFixer({
+    workspace: dir,
+    fixer: async () => { writeFileSync(join(dir, "a.mjs"), "export const x = ;\n"); return "patched a.mjs"; },
+    harnessFactory: async () => ({
+      runGovernedCommand: async () => { harnessCalled = true; return { receipt: { id: "gtr_bad", status: "failed" } }; },
+      stop: async () => {},
+    }),
+  });
+  await assert.rejects(() => fixer({ file: "a.mjs" }), /patch reverted, omega governed check failed/);
+  assert.equal(harnessCalled, true);
+  assert.equal(readFileSync(join(dir, "a.mjs"), "utf8"), "export const x = 1;\n");
+});
