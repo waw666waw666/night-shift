@@ -15,9 +15,16 @@
 import { readFileSync, writeFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, relative, sep, basename } from "node:path";
 
+// Segment-aware: a nested checkout's .git/config (core.fsmonitor /
+// hooksPath = code execution on the next git run), a nested
+// .github/workflows file, or an id_ed25519 key must be refused exactly
+// like their top-level counterparts — anchoring to ^ let all three
+// through whenever the workspace contained a subdirectory.
 const SENSITIVE = [
-  /^\.env($|\.)/i, /\.pem$/i, /\.key$/i, /^id_rsa/i, /credentials/i,
-  /secret/i, /^\.git\//, /^\.github\/workflows\//,
+  /^\.env($|\.)/i, /\.pem$/i, /\.key$/i, /\.p12$/i, /\.pfx$/i,
+  /^id_(rsa|ed25519|ecdsa|dsa)/i, /credentials/i,
+  /secret/i, /(^|\/)\.git(\/|$)/, /(^|\/)\.github\/workflows\//,
+  /(^|\/)\.ssh\//,
   /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/,
 ];
 
