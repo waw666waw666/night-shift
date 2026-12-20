@@ -3,7 +3,13 @@
 // issues and anything needing design judgement wait for a human in the morning.
 const SEVERITY_RANK = { BLOCKER: 5, CRITICAL: 4, MAJOR: 3, MINOR: 2, INFO: 1 };
 const SAFE_TYPES = new Set(["CODE_SMELL", "BUG"]);
-const SAFE_EFFORT = new Set(["5min", "10min", "15min", "20min", "30min"]);
+// Sonar effort strings: "2min", "1h", "1h30min", "1d". Anything up to
+// 30 minutes is small enough unattended; unparseable effort waits.
+function effortMinutes(effort) {
+  const m = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)min)?$/.exec(String(effort || ""));
+  if (!m || (!m[1] && !m[2] && !m[3])) return null;
+  return Number(m[1] || 0) * 8 * 60 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+}
 
 export function triageIssue(issue) {
   const reasons = [];
@@ -19,7 +25,8 @@ export function triageIssue(issue) {
   // would be redone after every restart.
   if (typeof issue.key !== "string" || !issue.key.trim()) reasons.push("missing issue key: cannot track unattended");
   if (!SAFE_TYPES.has(issue.type)) reasons.push(`type ${issue.type} not in safe set`);
-  if (!SAFE_EFFORT.has(String(issue.effort || ""))) reasons.push(`effort ${issue.effort} too large for unattended fix`);
+  const mins = effortMinutes(issue.effort);
+  if (mins === null || mins > 30) reasons.push(`effort ${issue.effort} too large for unattended fix`);
   if ((SEVERITY_RANK[issue.severity] || 0) >= 4) reasons.push(`severity ${issue.severity} needs human sign-off`);
   if (issue.status && issue.status !== "OPEN") reasons.push(`status ${issue.status} not OPEN`);
   return reasons.length ? { action: "human", reasons } : { action: "auto-fix", reasons: ["safe type, small effort, below CRITICAL"] };

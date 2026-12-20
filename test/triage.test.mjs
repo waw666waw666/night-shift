@@ -83,3 +83,8 @@ test("blank key is keyless; padded key trims to one identity", () => {
   assert.equal(plan.autoFix[0].key, "A");
   assert.equal(plan.duplicates, 1);
 });
+
+test("tiny effort auto-fixes, composite large effort waits", () => {
+  assert.equal(triageIssue({key:"E",type:"CODE_SMELL",severity:"MINOR",effort:"2min",status:"OPEN"}).action, "auto-fix");
+  assert.equal(triageIssue({key:"F",type:"CODE_SMELL",severity:"MINOR",effort:"1h30min",status:"OPEN"}).action, "human");
+});
