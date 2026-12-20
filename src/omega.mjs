@@ -41,26 +41,49 @@ export function createOmegaGovernedFixer({ workspace, fixer, rootDir = ".omega/n
   const governed = async (item) => {
     let snapshot = null;
     let relPosix = null;
+    // Snapshot the same file the proposer patches (component ?? file):
+    // an item carrying only `file` previously got no snapshot and the
+    // governed check was skipped entirely, returning an unverified
+    // patch as if Omega had passed it.
+    const fileArg = item?.component ?? item?.file;
     try {
-      const checked = checkPatchPath(workspace, item.component);
+      const checked = checkPatchPath(workspace, fileArg);
       relPosix = checked.relPosix;
       if (existsSync(checked.target)) snapshot = { target: checked.target, bytes: readFileSync(checked.target) };
     } catch { /* fixer will throw its own reason */ }
     const detail = await fixer(item);
-    if (!snapshot || !relPosix) return detail;
-    const patched = readFileSync(snapshot.target, "utf8");
+    if (!snapshot || !relPosix) {
+      // The fixer reported success but there is no snapshot to check
+      // or roll back: never present that as governed-verified.
+      throw new Error("patch NOT reverted (no pre-patch snapshot for omega governed check, human review)");
+    }
+    const rollback = () => {
+      // Re-run the path fence before restoring (same discipline as
+      // verify.mjs): the patched file may have been swapped for a
+      // symlink escaping the workspace, and a blind restore write
+      // would follow it and overwrite the outside file.
+      try {
+        const again = checkPatchPath(workspace, fileArg);
+        if (again.target !== snapshot.target) return false;
+        writeFileSync(again.target, snapshot.bytes);
+        return true;
+      } catch { return false; }
+    };
+    let patched;
+    try { patched = readFileSync(snapshot.target, "utf8"); }
+    catch (e) {
+      throw new Error(`patch ${rollback() ? "reverted" : "NOT reverted (restore target no longer passes the workspace fence, human review)"}, omega governed check could not read patched file: ${e.message}`);
+    }
     let result;
     try {
       const harness = await getHarness();
       result = await harness.runGovernedCommand(omegaCheckSpec(relPosix, patched));
     } catch (e) {
-      writeFileSync(snapshot.target, snapshot.bytes);
-      throw new Error(`patch reverted, omega governed check unavailable: ${e.message}`);
+      throw new Error(`patch ${rollback() ? "reverted" : "NOT reverted (restore target no longer passes the workspace fence, human review)"}, omega governed check unavailable: ${e.message}`);
     }
     const status = result?.receipt?.status;
     if (status !== "passed") {
-      writeFileSync(snapshot.target, snapshot.bytes);
-      throw new Error(`patch reverted, omega governed check ${status ?? "unknown"} for ${relPosix} (receipt ${result?.receipt?.id ?? "none"})`);
+      throw new Error(`patch ${rollback() ? "reverted" : "NOT reverted (restore target no longer passes the workspace fence, human review)"}, omega governed check ${status ?? "unknown"} for ${relPosix} (receipt ${result?.receipt?.id ?? "none"})`);
     }
     return `${detail}; omega receipt ${result.receipt.id} passed`;
   };
