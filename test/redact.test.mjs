@@ -58,3 +58,13 @@ test("passes non-string input through unchanged", () => {
   assert.equal(redactSecrets(undefined), undefined);
   assert.deepEqual(redactSecrets({ token: "abc" }), { token: "abc" });
 });
+
+test("masks whole JWTs and URL userinfo passwords", () => {
+  const jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+  const out = redactSecrets(`session ${jwt} clone https://user:hunter2pass@example.com/repo.git plain https://example.com/no-creds`);
+  assert.ok(!out.includes("eyJzdWIiOiIxMjM0NTY3ODkwIn0"), "JWT payload must not survive");
+  assert.ok(!out.includes("adQssw5c"), "JWT signature suffix must not survive");
+  assert.ok(!out.includes("hunter2pass"), "URL password must not survive");
+  assert.ok(out.includes("https://user:[REDACTED]@example.com/repo.git"));
+  assert.ok(out.includes("https://example.com/no-creds"), "credential-free URLs stay intact");
+});
