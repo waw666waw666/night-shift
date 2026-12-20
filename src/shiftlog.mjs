@@ -5,6 +5,7 @@
 // items started but not finished go back to pending.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { redactSecrets } from "./redact.mjs";
 
 // Tamper-evident chain: each row carries seq/prev/hash where
 // hash = sha256(prev + canonical row without hash). Editing, deleting or
@@ -51,8 +52,16 @@ export function openShiftLog(path, now = () => new Date()) {
   const prior = readShiftLog(path).filter(r => r.hash !== undefined);
   let seq = prior.length;
   let prev = prior.length ? prior[prior.length - 1].hash : GENESIS;
+  // Redact before hashing/writing: error details can carry live tokens
+  // (model/Sonar API failures), and this log is the shareable evidence.
+  // Chain fields (prev/hash) are added after, so they stay intact.
+  const scrub = (v) => typeof v === "string" ? redactSecrets(v)
+    : Array.isArray(v) ? v.map(scrub)
+    : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x)]))
+      : v;
   function append(event) {
-    const row = { ts: stamp(), ...event, seq, prev };
+    const row = { ts: stamp(), ...scrub(event), seq, prev };
     row.hash = rowHash(row);
     appendFileSync(path, JSON.stringify(row) + "\n");
     prev = row.hash; seq++;

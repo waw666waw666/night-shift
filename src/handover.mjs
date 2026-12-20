@@ -5,6 +5,7 @@
 // rows, so the demo video and the judges see exactly what the log proves.
 import { replay } from "./shiftlog.mjs";
 import { verifyEvidence } from "./evidence.mjs";
+import { redactSecrets } from "./redact.mjs";
 
 // CR counts as a line break too: a detail/reason/key carrying a bare
 // \r (Windows tooling, hand-edited legacy row) previously survived esc
@@ -44,7 +45,7 @@ import { verifyEvidence } from "./evidence.mjs";
 // escapes inserted below ("\\**…**" renders as "\" + bold), undoing
 // them, so double every backslash first — "C:\\tmp" still renders
 // as the same visible path.
-const esc = s => String(s ?? "")
+const esc = s => redactSecrets(String(s ?? "")) // legacy rows may predate write-time redaction
   .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
   .replace(/\t/g, " ").replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f-\u0094\u0096-\u009f]/g, "")
   .replace(/\\/g, "\\\\")

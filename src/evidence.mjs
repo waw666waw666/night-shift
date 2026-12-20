@@ -4,6 +4,7 @@
 // and no item may be left started-but-unsettled. A recovery (second
 // shift-start) is reported as pull-the-plug proof, not a failure.
 import { replay, verifyChain } from "./shiftlog.mjs";
+import { redactSecrets } from "./redact.mjs";
 
 export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) {
   // Thresholds are the qualification bar itself: a negative minHours or an
@@ -146,8 +147,8 @@ export function evidenceReport(v) {
     `- Span: ${v.spanHours}h [${mark(v.checks.span)}]`,
     `- Heartbeat coverage: max gap ${v.maxGapMinutes}min [${mark(v.checks.coverage)}]`,
     `- Shift ended cleanly: [${mark(v.checks.ended)}]`,
-    `- All started items settled: [${mark(v.checks.settled)}]${v.pending.length ? ` pending=${v.pending.join(",")}` : ""}`,
-    `- Quality gate passing: ${v.gate} [${mark(v.checks.gatePassing)}]`,
+    `- All started items settled: [${mark(v.checks.settled)}]${v.pending.length ? ` pending=${redactSecrets(v.pending.join(","))}` : ""}`,
+    `- Quality gate passing: ${redactSecrets(String(v.gate ?? ""))} [${mark(v.checks.gatePassing)}]`,
     `- Log hash chain: ${v.chain.legacy ? "legacy unhashed log" : v.chain.ok ? `intact (${v.chain.hashed} rows, tip ${v.chain.tip.slice(0, 12)}…)` : `BROKEN at seq ${v.chain.brokenAt}: ${v.chain.reason}`} [${mark(v.checks.chainIntact)}]`,
     `- Pull-the-plug recovery shown: ${v.recovered ? `yes (${v.starts} starts)` : "no"}`,
     `- Items done: ${v.done}; waiting for human: ${v.human}`,

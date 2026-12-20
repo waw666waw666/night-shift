@@ -175,3 +175,14 @@ test("padded log keys trim to one identity in replay", () => {
   assert.deepEqual(s.human, ["B"]);
   assert.deepEqual(s.pending, []); // no padded ghost left pending
 });
+
+test("append redacts secrets before writing, chain stays intact", () => {
+  const p = tmpLog();
+  const log = openShiftLog(p, clock(["2026-12-20T00:00:00Z", "2026-12-20T00:01:00Z"]));
+  log.start();
+  const row = log.itemDone("A", "api failed token=supersecretvalue123 retry ok");
+  assert.ok(!row.detail.includes("supersecretvalue123"));
+  const rows = readShiftLog(p);
+  assert.ok(!JSON.stringify(rows).includes("supersecretvalue123"));
+  assert.equal(verifyChain(rows).ok, true);
+});
