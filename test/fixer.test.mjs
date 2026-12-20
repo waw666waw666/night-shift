@@ -35,6 +35,22 @@ test("refuses sensitive paths", () => {
   assert.throws(() => applyPatch({ workspace: dir, file: ".github/workflows/ci.yml", find: "push", replace: "pull" }), /sensitive/);
 });
 
+test("refuses nested sensitive paths, not just top-level ones", () => {
+  const dir = ws();
+  // A nested checkout inside the workspace: its .git/config and CI
+  // workflows are exactly as sensitive as the top-level ones, and an
+  // ed25519 key is a private key like id_rsa.
+  mkdirSync(join(dir, "sub", ".git"), { recursive: true });
+  writeFileSync(join(dir, "sub", ".git", "config"), "[core]\n");
+  mkdirSync(join(dir, "sub", ".github", "workflows"), { recursive: true });
+  writeFileSync(join(dir, "sub", ".github", "workflows", "ci.yml"), "on: push");
+  writeFileSync(join(dir, "id_ed25519"), "KEY");
+  assert.throws(() => applyPatch({ workspace: dir, file: "sub/.git/config", find: "[core]", replace: "[core]\n\tfsmonitor = evil" }), /sensitive/);
+  assert.throws(() => applyPatch({ workspace: dir, file: "sub/.github/workflows/ci.yml", find: "push", replace: "pull" }), /sensitive/);
+  assert.throws(() => applyPatch({ workspace: dir, file: "id_ed25519", find: "KEY", replace: "PWN" }), /sensitive/);
+  assert.equal(readFileSync(join(dir, "sub", ".git", "config"), "utf8"), "[core]\n");
+});
+
 test("refuses stale, ambiguous, no-op and oversized proposals without touching the file", () => {
   const dir = ws();
   writeFileSync(join(dir, "a.js"), "foo foo bar");
