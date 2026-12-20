@@ -388,3 +388,9 @@ symlink during the check previously made the restore overwrite the
 outside target while reporting "patch reverted" (reproduced before
 fixing). Restore now refuses and reports NOT reverted for human
 review. 1 new test, suite 162/162.
+Progress 2026-12-20 08:44 watchdog: verified-fixer no longer claims
+"patch reverted" when no pre-patch snapshot exists — if the item's
+component/file was missing or unresolvable before the fixer ran, a
+failed check previously reported a revert while the broken patch stayed
+in the tree (reproduced before fixing). It now reports NOT reverted for
+human review. 1 new test, suite 163/163.

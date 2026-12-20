@@ -48,6 +48,14 @@ export function createVerifiedFixer({ workspace, fixer, command, timeoutMs, runC
     const detail = await fixer(item);
     const verdict = await runCheckImpl({ command, workspace, timeoutMs });
     if (!verdict.ok) {
+      if (!snapshot) {
+        // No snapshot was taken (component/file missing or unresolvable
+        // before the fixer ran), so there is nothing to restore: the
+        // patch the fixer applied is still in the tree. Reporting
+        // "patch reverted" here would be false — say so and route to
+        // human review instead.
+        throw new Error(`patch NOT reverted (no pre-patch snapshot to restore, human review), ${verdict.detail}`);
+      }
       if (snapshot) {
         // The check command is arbitrary project code running between
         // snapshot and restore: it (or anything it spawns) can swap the

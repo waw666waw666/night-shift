@@ -92,3 +92,19 @@ test("restore refuses to write through a symlink swapped in during the check", a
   await assert.rejects(() => verified({ key: "K5", component: "a.js" }), /patch NOT reverted/);
   assert.equal(readFileSync(join(outside, "victim.txt"), "utf8"), "VICTIM\n");
 });
+
+test("check failure without a snapshot reports NOT reverted, not reverted", async () => {
+  const dir = ws();
+  writeFileSync(join(dir, "b.js"), "orig\n");
+  // component points at a missing file, so no snapshot is taken; the
+  // fixer still patches b.js. A failed check cannot restore anything,
+  // so claiming "patch reverted" would leave a broken tree mislabelled.
+  const verified = createVerifiedFixer({
+    workspace: dir,
+    fixer: async () => { writeFileSync(join(dir, "b.js"), "broken\n"); return "patched b.js"; },
+    command: ["whatever"],
+    runCheckImpl: async () => ({ ok: false, detail: "check failed" }),
+  });
+  await assert.rejects(() => verified({ key: "K6", component: "missing.js" }), /patch NOT reverted \(no pre-patch snapshot/);
+  assert.equal(readFileSync(join(dir, "b.js"), "utf8"), "broken\n");
+});
