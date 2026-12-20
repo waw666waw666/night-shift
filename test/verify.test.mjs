@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCheck, createVerifiedFixer, parseCheckCommand } from "../src/verify.mjs";
@@ -73,4 +73,22 @@ test("verified fixer reverts when item carries file instead of component", async
   });
   await assert.rejects(() => verified({ key: "K4", file: "a.js" }), /patch reverted/);
   assert.equal(readFileSync(join(dir, "a.js"), "utf8"), "orig\n");
+});
+
+test("restore refuses to write through a symlink swapped in during the check", async () => {
+  const dir = ws(); const outside = ws();
+  writeFileSync(join(dir, "a.js"), "orig\n");
+  writeFileSync(join(outside, "victim.txt"), "VICTIM\n");
+  const verified = createVerifiedFixer({
+    workspace: dir,
+    fixer: async () => { writeFileSync(join(dir, "a.js"), "broken\n"); return "patched a.js"; },
+    command: ["whatever"],
+    runCheckImpl: async () => {
+      rmSync(join(dir, "a.js"));
+      symlinkSync(join(outside, "victim.txt"), join(dir, "a.js"));
+      return { ok: false, detail: "check failed" };
+    },
+  });
+  await assert.rejects(() => verified({ key: "K5", component: "a.js" }), /patch NOT reverted/);
+  assert.equal(readFileSync(join(outside, "victim.txt"), "utf8"), "VICTIM\n");
 });

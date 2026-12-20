@@ -381,3 +381,10 @@ untrusted proposal into applyPatch — a proposal carrying its own
 `workspace` previously wrote outside the fence entirely, and a huge
 `maxPatchBytes` defeated the size cap (both reproduced before fixing).
 Only file/find/replace are picked now. 1 new test, suite 161/161.
+Progress 2026-12-20 08:14 watchdog: verified-fixer restore re-runs the
+workspace path fence — the check command runs arbitrary project code
+between snapshot and restore, and a file swapped for an escaping
+symlink during the check previously made the restore overwrite the
+outside target while reporting "patch reverted" (reproduced before
+fixing). Restore now refuses and reports NOT reverted for human
+review. 1 new test, suite 162/162.

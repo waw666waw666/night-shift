@@ -36,18 +36,36 @@ export function createVerifiedFixer({ workspace, fixer, command, timeoutMs, runC
   if (!fixer) throw new Error("createVerifiedFixer requires a fixer");
   return async (item) => {
     let snapshot = null;
+    const fileArg = item.component ?? item.file;
     try {
       // Snapshot the same file the proposer patches: it accepts
       // item.component ?? item.file, so an item carrying only `file`
       // previously got no snapshot and a failed check left the broken
       // patch in place while reporting "patch reverted".
-      const { target } = checkPatchPath(workspace, item.component ?? item.file);
+      const { target } = checkPatchPath(workspace, fileArg);
       if (existsSync(target)) snapshot = { target, bytes: readFileSync(target) };
     } catch { /* unresolvable component: fixer will throw its own reason */ }
     const detail = await fixer(item);
     const verdict = await runCheckImpl({ command, workspace, timeoutMs });
     if (!verdict.ok) {
-      if (snapshot) writeFileSync(snapshot.target, snapshot.bytes);
+      if (snapshot) {
+        // The check command is arbitrary project code running between
+        // snapshot and restore: it (or anything it spawns) can swap the
+        // patched file for a symlink escaping the workspace or pointing
+        // at a sensitive path, and a blind restore write would follow
+        // it and overwrite that outside file while reporting "patch
+        // reverted". Re-run the path fence at restore time and only
+        // write if it still resolves to the same in-workspace target.
+        let restoreTarget = null;
+        try {
+          const again = checkPatchPath(workspace, fileArg);
+          if (again.target === snapshot.target) restoreTarget = again.target;
+        } catch { /* fence now refuses: do not write through it */ }
+        if (!restoreTarget) {
+          throw new Error(`patch NOT reverted (restore target no longer passes the workspace fence, human review), ${verdict.detail}`);
+        }
+        writeFileSync(restoreTarget, snapshot.bytes);
+      }
       throw new Error(`patch reverted, ${verdict.detail}`);
     }
     return `${detail}; ${verdict.detail}`;
