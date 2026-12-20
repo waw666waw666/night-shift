@@ -17,6 +17,17 @@ const AUTHORIZATION = /\bauthorization\s*:\s*[^\r\n]+/gi;
 const SECRET_ASSIGNMENT =
   /\b(?:password|passwd|api[_-]?key|apikey|token|secret)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 
+// JWTs (header.payload.signature, base64url): the segment-wise long-string
+// matchers below would leave the payload segment and signature suffix in
+// clear text (payload is merely base64, trivially decodable), so mask the
+// whole three-segment token first.
+const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
+
+// URL userinfo passwords ("scheme://user:password@host"): fixer/check
+// output routinely echoes clone or API URLs with embedded credentials,
+// which no assignment/header pattern catches.
+const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:)[^\s/@]+(@)/gi;
+
 // Long hex/base64-looking strings (32+ chars): hashes, session ids, shared
 // secrets. Lookarounds (not \b) make the base64 matcher catch runs that begin
 // with `+`/`/` or end in `=` padding, which are non-word chars at boundaries.
@@ -26,6 +37,8 @@ const LONG_B64 = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9+/=])/
 export function redactSecrets(text) {
   if (typeof text !== "string") return text;
   return text
+    .replace(JWT, () => REDACTED)
+    .replace(URL_USERINFO, (_, pre, at) => `${pre}${REDACTED}${at}`)
     .replace(BEARER_TOKEN, () => REDACTED)
     .replace(AUTHORIZATION, () => REDACTED)
     .replace(SECRET_ASSIGNMENT, () => REDACTED)
