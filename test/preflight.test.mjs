@@ -55,6 +55,17 @@ test("sonar gate UNKNOWN or unreachable is a hard fail; dry-run only warns", asy
   assert.match(preflightReport(dry), /\[WARN\] sonarqube gate: dry-run/);
 });
 
+test("slow sonar gate (past the generic probe box) still passes preflight", async () => {
+  // Real gate endpoint measured 12s vs the 10s generic box (2026-12-20).
+  const slowClient = () => ({
+    fetchGate: async () => { await new Promise(r => setTimeout(r, 60)); return "NONE"; },
+    fetchIssues: async () => [],
+  });
+  const r = await runPreflight(baseConfig, { clientFactory: slowClient, fetchImpl: okFetch, timeoutMs: 10 });
+  assert.equal(r.ok, true);
+  assert.match(preflightReport(r), /\[PASS\] sonarqube gate: gate=NONE/);
+});
+
 test("no model and no check command warn but do not block a triage-only run", async () => {
   const r = await runPreflight(
     { ...baseConfig, model: null, checkCommand: null, warnings: ["shift is 2h (<6h)"] },

@@ -84,7 +84,11 @@ export async function runPreflight(config, {
         baseUrl: config.baseUrl, organization: config.organization,
         projectKey: config.projectKey, token: config.token,
       });
-      const gate = await withTimeout(() => client.fetchGate(), timeoutMs, "sonar probe");
+      // SonarQube Cloud gate endpoint measured 12s from this VM
+      // (2026-12-20) — the generic 10s probe box killed a healthy
+      // connection. The client's own per-request timeout is 30s;
+      // never wrap it tighter than that.
+      const gate = await withTimeout(() => client.fetchGate(), Math.max(timeoutMs, 30000), "sonar probe");
       add("sonarqube gate", gate !== "UNKNOWN", `gate=${gate}`);
     } catch (e) { add("sonarqube gate", false, e.message); }
   }
