@@ -9,7 +9,7 @@ import { redactSecrets } from "./redact.mjs";
 export function verifyEvidence(rows, { minHours = 6, maxGapMinutes = 30 } = {}) {
   // Thresholds are the qualification bar itself: a negative minHours or an
   // infinite maxGapMinutes would let a short/silent run report QUALIFIES,
-  // and NaN would fail every check with no hint why. Reject bad bars loudly
+  // and Number.NaN would fail every check with no hint why. Reject bad bars loudly
   // instead of judging evidence against them.
   for (const [name, v] of [["minHours", minHours], ["maxGapMinutes", maxGapMinutes]]) {
     if (!Number.isFinite(v) || v <= 0) {
